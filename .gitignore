@@ -1,0 +1,25 @@
+node_modules/
+frontend/dist/
+.env
+*.log
+backend/data/*
+!backend/data/.gitkeep
+coverage/
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Environment variables
+.env
+.env.*
+
+# Logs
+*.log
+
+# Go binaries
+*.exe
+backend/bin/
