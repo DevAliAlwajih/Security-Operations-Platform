@@ -1,0 +1,409 @@
+{
+  "levels": [
+    "public",
+    "internal",
+    "confidential",
+    "restricted"
+  ],
+  "policies": [
+    {
+      "id": "deny-inactive-session",
+      "description": "Nothing is allowed without an active session; a missing status also denies (fail closed).",
+      "effect": "forbid",
+      "actions": [
+        "*"
+      ],
+      "when": [
+        {
+          "attr": "environment.session_status",
+          "op": "neq",
+          "value": "active"
+        }
+      ]
+    },
+    {
+      "id": "deny-ai-egress-none",
+      "description": "Resources marked none never reach an AI provider.",
+      "effect": "forbid",
+      "actions": [
+        "ai.send"
+      ],
+      "when": [
+        {
+          "attr": "resource.ai_egress",
+          "op": "eq",
+          "value": "none"
+        }
+      ]
+    },
+    {
+      "id": "deny-raw-logs-to-ai",
+      "description": "Log data may only be sent masked, never raw.",
+      "effect": "forbid",
+      "actions": [
+        "ai.send"
+      ],
+      "resource_types": [
+        "log_dataset"
+      ],
+      "when": [
+        {
+          "attr": "resource.ai_egress",
+          "op": "neq",
+          "value": "masked"
+        }
+      ]
+    },
+    {
+      "id": "deny-restricted-off-network",
+      "description": "Restricted data only from the corporate network or VPN.",
+      "effect": "forbid",
+      "actions": [
+        "*"
+      ],
+      "resource_types": [
+        "log_dataset",
+        "email",
+        "email_batch"
+      ],
+      "when": [
+        {
+          "attr": "resource.sensitivity",
+          "op": "level_gte",
+          "value": "restricted"
+        },
+        {
+          "attr": "environment.network_zone",
+          "op": "not_in",
+          "value": [
+            "corp",
+            "vpn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deny-batch-over-limit",
+      "description": "phishing_v2 accepts at most 20 files per batch.",
+      "effect": "forbid",
+      "actions": [
+        "emailbatch.submit"
+      ],
+      "resource_types": [
+        "email_batch"
+      ],
+      "when": [
+        {
+          "attr": "resource.file_count",
+          "op": "gt",
+          "value": 20
+        }
+      ]
+    },
+    {
+      "id": "permit-log-upload",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "log.upload"
+      ],
+      "resource_types": [
+        "log_dataset"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "in",
+          "value": [
+            "analyst",
+            "admin"
+          ]
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
+        }
+      ]
+    },
+    {
+      "id": "permit-log-query-own-dept",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "log.ask",
+        "log.execute",
+        "log.view_results",
+        "log.view_raw"
+      ],
+      "resource_types": [
+        "log_dataset"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "eq",
+          "value": "analyst"
+        },
+        {
+          "attr": "subject.department",
+          "op": "eq",
+          "ref": "resource.department"
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
+        }
+      ]
+    },
+    {
+      "id": "permit-log-admin",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "log.ask",
+        "log.execute",
+        "log.view_results",
+        "log.view_raw"
+      ],
+      "resource_types": [
+        "log_dataset"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "eq",
+          "value": "admin"
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
+        }
+      ]
+    },
+    {
+      "id": "permit-log-results-auditor",
+      "description": "Auditors see results, never raw lines.",
+      "effect": "permit",
+      "actions": [
+        "log.view_results"
+      ],
+      "resource_types": [
+        "log_dataset"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "eq",
+          "value": "auditor"
+        },
+        {
+          "attr": "subject.department",
+          "op": "eq",
+          "ref": "resource.department"
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
+        }
+      ]
+    },
+    {
+      "id": "permit-email-analyze",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "email.analyze"
+      ],
+      "resource_types": [
+        "email"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "in",
+          "value": [
+            "analyst",
+            "viewer",
+            "admin"
+          ]
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
+        }
+      ]
+    },
+    {
+      "id": "permit-batch-submit",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "emailbatch.submit"
+      ],
+      "resource_types": [
+        "email_batch"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "in",
+          "value": [
+            "analyst",
+            "admin"
+          ]
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
+        }
+      ]
+    },
+    {
+      "id": "permit-batch-owner",
+      "description": "Only the owner reads a batch (no access by guessing its id).",
+      "effect": "permit",
+      "actions": [
+        "emailbatch.stream",
+        "emailbatch.view_results"
+      ],
+      "resource_types": [
+        "email_batch"
+      ],
+      "when": [
+        {
+          "attr": "subject.id",
+          "op": "eq",
+          "ref": "resource.owner_id"
+        }
+      ]
+    },
+    {
+      "id": "permit-batch-admin-view",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "emailbatch.view_results"
+      ],
+      "resource_types": [
+        "email_batch"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "eq",
+          "value": "admin"
+        }
+      ]
+    },
+    {
+      "id": "permit-ai-send-masked",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "ai.send"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "in",
+          "value": [
+            "analyst",
+            "admin"
+          ]
+        },
+        {
+          "attr": "resource.ai_egress",
+          "op": "eq",
+          "value": "masked"
+        }
+      ]
+    },
+    {
+      "id": "permit-ai-send-allowed-consent",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "ai.send"
+      ],
+      "resource_types": [
+        "email",
+        "email_batch"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "in",
+          "value": [
+            "analyst",
+            "admin"
+          ]
+        },
+        {
+          "attr": "resource.ai_egress",
+          "op": "eq",
+          "value": "allowed"
+        },
+        {
+          "attr": "subject.ai_consent",
+          "op": "eq",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "permit-admin-manage",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "admin.manage_users",
+        "admin.manage_policies"
+      ],
+      "resource_types": [
+        "user",
+        "policy"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "eq",
+          "value": "admin"
+        },
+        {
+          "attr": "environment.network_zone",
+          "op": "in",
+          "value": [
+            "corp",
+            "vpn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "permit-audit-read",
+      "description": "",
+      "effect": "permit",
+      "actions": [
+        "audit.read"
+      ],
+      "resource_types": [
+        "audit_log"
+      ],
+      "when": [
+        {
+          "attr": "subject.role",
+          "op": "in",
+          "value": [
+            "auditor",
+            "admin"
+          ]
+        }
+      ]
+    }
+  ]
+}
