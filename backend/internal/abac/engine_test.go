@@ -384,3 +384,32 @@ func TestAuthZENSubjectIdentityCannotBeSpoofedByProperties(t *testing.T) {
 		t.Fatalf("the real owner must be allowed: %+v", got)
 	}
 }
+
+func TestRingSinkKeepsNewestFirstAndWraps(t *testing.T) {
+	r := NewRingSink(3)
+	if len(r.Recent(5)) != 0 {
+		t.Fatal("empty ring must return nothing")
+	}
+	for i := 1; i <= 5; i++ {
+		r.Record(Event{ResourceID: fmt.Sprint(i)})
+	}
+	got := r.Recent(10)
+	if len(got) != 3 || got[0].ResourceID != "5" || got[1].ResourceID != "4" || got[2].ResourceID != "3" {
+		t.Fatalf("%+v", got)
+	}
+	if got := r.Recent(2); len(got) != 2 || got[0].ResourceID != "5" {
+		t.Fatalf("%+v", got)
+	}
+	if len(r.Recent(-1)) != 0 || len(NewRingSink(0).Recent(1)) != 0 {
+		t.Fatal("negative n and zero capacity must be safe")
+	}
+}
+
+func TestMultiSinkSurvivesAPanickingMember(t *testing.T) {
+	a, b := &MemorySink{}, &MemorySink{}
+	m := MultiSink{a, panicSink{}, b}
+	m.Record(Event{Action: "x"})
+	if len(a.Events()) != 1 || len(b.Events()) != 1 {
+		t.Fatal("every healthy sink must still receive the event")
+	}
+}
