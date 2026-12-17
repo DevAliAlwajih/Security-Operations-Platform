@@ -8,7 +8,7 @@ import (
 
 func defaultEngine(t testing.TB) *Engine {
 	t.Helper()
-	b, err := os.ReadFile("testdata/default-policies.json")
+	b, err := os.ReadFile("../../policies/default.json")
 	if err != nil {
 		t.Fatal(err)
 	}

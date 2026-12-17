@@ -7,7 +7,7 @@ import (
 
 // Arbitrary bytes must never panic the parser; whatever parses must load and answer any request without panicking.
 func FuzzParsePolicySet(f *testing.F) {
-	if b, err := os.ReadFile("testdata/default-policies.json"); err == nil {
+	if b, err := os.ReadFile("../../policies/default.json"); err == nil {
 		f.Add(b)
 	}
 	f.Add([]byte(`{"policies":[{"id":"p","effect":"permit","actions":["*"],"when":[{"attr":"subject.a","op":"in","value":[1,"x",true]}]}]}`))
