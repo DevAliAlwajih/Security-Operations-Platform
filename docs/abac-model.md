@@ -111,8 +111,8 @@ Invariant: a `log_dataset` can never be `allowed`; log data may only ever be mas
 | `permit-log-results-auditor` | permit | auditor, same department: view results only (never raw) |
 | `permit-email-analyze` | permit | analyst/viewer/admin with sufficient clearance |
 | `permit-batch-submit` | permit | analyst/admin with sufficient clearance |
-| `permit-batch-owner` | permit | the batch owner may stream and view results |
-| `permit-batch-admin-view` | permit | admin may view batch results |
+| `permit-batch-owner` | permit | the batch owner may stream and view results, with sufficient clearance |
+| `permit-batch-admin-view` | permit | admin may view batch results (not stream), with sufficient clearance |
 | `permit-ai-send-masked` | permit | analyst/admin when `ai_egress == masked` |
 | `permit-ai-send-allowed-consent` | permit | analyst/admin with consent, email resources only |
 | `permit-admin-manage` | permit | admin from `corp`/`vpn` on `user`/`policy` |
@@ -144,6 +144,8 @@ Every row is an automated test (`TestScenarios`). Unless stated, the session is 
 | S18 | analyst `emailbatch.submit` with 20 / 21 files | permit / deny |
 | S19 | batch owner `emailbatch.stream` / another analyst | permit / deny (no IDOR) |
 | S20 | admin `emailbatch.view_results` on someone else's batch | permit |
+| S25 | batch owner with clearance below the batch sensitivity `emailbatch.stream` | deny |
+| S26 | admin with clearance below the batch sensitivity `emailbatch.view_results` | deny |
 | S21 | admin `admin.manage_policies` from `corp` / `external` | permit / deny |
 | S22 | analyst `admin.manage_users` | deny |
 | S23 | auditor `audit.read` / analyst `audit.read` | permit / deny |
