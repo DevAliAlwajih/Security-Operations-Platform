@@ -84,6 +84,8 @@ func TestScenarios(t *testing.T) {
 		{"S19a owner streams own batch", Request{analyst, batch("a1", 5), corp, "emailbatch.stream"}, true, "permit-batch-owner"},
 		{"S19b another analyst cannot stream it", Request{user("a9", "analyst", "soc", "confidential", true), batch("a1", 5), corp, "emailbatch.stream"}, false, ""},
 		{"S20 admin views another user's batch results", Request{user("ad", "admin", "it", "restricted", true), batch("a1", 5), corp, "emailbatch.view_results"}, true, "permit-batch-admin-view"},
+		{"S25 owner below batch sensitivity cannot stream", Request{user("a1", "analyst", "soc", "public", true), batch("a1", 5), corp, "emailbatch.stream"}, false, ""},
+		{"S26 admin below batch sensitivity cannot view", Request{user("ad", "admin", "it", "public", true), batch("a1", 5), corp, "emailbatch.view_results"}, false, ""},
 		{"S21a admin manages policies from corp", Request{user("ad", "admin", "it", "restricted", true), Attrs{"type": "policy", "id": "p"}, corp, "admin.manage_policies"}, true, "permit-admin-manage"},
 		{"S21b admin manages policies from outside", Request{user("ad", "admin", "it", "restricted", true), Attrs{"type": "policy", "id": "p"}, env("active", "external"), "admin.manage_policies"}, false, ""},
 		{"S22 analyst manages users", Request{analyst, Attrs{"type": "user", "id": "x"}, corp, "admin.manage_users"}, false, ""},

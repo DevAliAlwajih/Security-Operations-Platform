@@ -280,6 +280,11 @@
           "attr": "subject.id",
           "op": "eq",
           "ref": "resource.owner_id"
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
         }
       ]
     },
@@ -298,6 +303,11 @@
           "attr": "subject.role",
           "op": "eq",
           "value": "admin"
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
         }
       ]
     },
