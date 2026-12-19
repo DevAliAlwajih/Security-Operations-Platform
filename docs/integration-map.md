@@ -29,11 +29,11 @@ How the three existing projects map into the platform. Facts below were read fro
 
 | Route (platform path) | Action | Resource | Extra check |
 |---|---|---|---|
-| `POST /api/logs/load` | `log.upload` | `log_dataset` (new; department from subject, `ai_egress = masked`) | uploader chooses sensitivity up to own clearance |
-| `POST /api/logs/ask` | `log.ask`, then `ai.send` | `log_dataset` | if `ai.send` is denied: offline translator only |
-| `POST /api/logs/execute` | `log.execute` | `log_dataset` | no AI call |
-| `POST /api/logs/rows` | `log.view_raw` | `log_dataset` | |
-| `GET /api/logs/{id}/results` | `log.view_results` | `log_dataset` | |
+| `POST /api/logs?sensitivity=&name=` (raw file body) | `log.upload` | `log_dataset` (new; owner and department from the uploader, `ai_egress = masked`) | uploader may choose sensitivity up to own clearance |
+| `POST /api/logs/{id}/ask` | `log.ask`, then `ai.send` | `log_dataset` | if `ai.send` is denied: offline translator only (response says `ai_allowed: false`) |
+| `POST /api/logs/{id}/execute` | `log.execute` | `log_dataset` | no AI call |
+| `POST /api/logs/{id}/rows` | `log.view_raw` | `log_dataset` | |
+| `GET /api/logs`, `GET /api/logs/quota` | session only | caller's own datasets / own quota | |
 | `POST /api/email/analyze` | `email.analyze`, then `ai.send` | `email` | if `ai.send` is denied: heuristics only, response says so |
 | `POST /api/email/batches` | `emailbatch.submit` | `email_batch` (owner = caller, `file_count`) | |
 | `GET /api/email/batches/{id}/events` | `emailbatch.stream` | `email_batch` | owner or admin; fixes unauthenticated access by batch id |
@@ -47,3 +47,10 @@ How the three existing projects map into the platform. Facts below were read fro
 - phishing_v2 streams batch events by batch id with no caller identity; anyone holding the id could read the results. The platform binds each batch to its owner.
 - The two phishing projects send email text to an external provider by design; LogSentinel must not. The `ai_egress` attribute and the `ai.send` action make this an enforced policy instead of a per-module habit.
 - All three use the TCP peer address as identity; behind a proxy that would collapse users into one. The platform keys limits by authenticated user.
+
+## 5. Phase 3 notes (LogSentinel in the platform)
+
+- Packages `ai`, `engine`, `ingest`, `plan`, `quota`, `gen` live under `backend/internal/logs/` and are byte-identical to LogSentinel except for import paths (a commit with exactly that change exists); their original tests pass unchanged.
+- The old API surface (`/api/load`, `/api/ask`, ... with `dataset_id` in the body) became resource-oriented routes (`/api/logs/{id}/...`) so that the router can load the dataset's metadata and ask ABAC **before** the body is read.
+- `log.view_results` is defined in the policies (auditors) but no route uses it yet: LogSentinel returns results inside `ask`/`execute` and stores none. Decide with the supervisor whether auditors need a results view; it would need stored results.
+- The quota is keyed by user id instead of the TCP peer address.
