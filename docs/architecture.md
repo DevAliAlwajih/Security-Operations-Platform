@@ -34,7 +34,7 @@ One Go binary (a modular monolith) serving one React app. Modules are packages w
 
 - Users, departments, roles and clearances come from a store behind an interface; the first implementation is a JSON file written atomically (temp file, then rename). A database can replace it later without changing callers.
 - Passwords: PBKDF2-SHA256 from the standard library (`crypto/pbkdf2`, Go 1.24), with per-user salt and a high iteration count.
-- Sessions: random 256-bit opaque ids stored **server side**, sent in a cookie that is `HttpOnly`, `Secure`, `SameSite=Lax`; the id is rotated at login, sessions expire, can be revoked, and are invalidated when a user's attributes change. State-changing requests require an Origin check plus a CSRF token.
+- Sessions: random 256-bit opaque ids stored **server side**, sent in a cookie that is `HttpOnly`, `Secure`, `SameSite=Strict`; the id is rotated at login, sessions expire, can be revoked, and are invalidated when a user's attributes change. State-changing requests require an Origin check plus a CSRF token.
 - Content (emails, log lines) stays in memory only and is dropped with the session or by LRU, as in the original projects. Only ownership metadata persists.
 
 ## 4. Decisions and why
@@ -57,8 +57,8 @@ Single sign-on, passkeys, a policy editing UI, multi-instance deployment, and a 
 |---|---|---|
 | 0 | repository skeleton, design documents | done |
 | 1 | ABAC engine with tests built on resources from all three projects | done |
-| 2 | users, login, sessions, protection middleware and route-coverage test | next |
-| 3 | port LogSentinel | |
+| 2 | users, login, sessions, protection middleware and route-coverage test | done |
+| 3 | port LogSentinel behind ABAC (backend; its UI moves in phase 6) | done |
 | 4 | port phishing-detector | |
 | 5 | port phishing_v2 | |
 | 6 | unified frontend | |
