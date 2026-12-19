@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -11,11 +12,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"securityplatform/internal/abac"
 	"securityplatform/internal/identity"
+	"securityplatform/internal/logs"
+	"securityplatform/internal/logs/ai"
+	"securityplatform/internal/logs/quota"
 	"securityplatform/internal/session"
 	"securityplatform/internal/web"
 )
@@ -24,6 +30,43 @@ type config struct {
 	Addr, UsersPath, PoliciesPath, AuditLog, CorpCIDRs, VPNCIDRs string
 	CookieInsecure                                               bool
 	Hasher                                                       identity.Hasher
+	// Getenv supplies AI keys and quota settings (default os.Getenv). Tests pass their own.
+	Getenv func(string) string
+	// HTTPClient is used for AI providers (default: a client with conservative transport timeouts).
+	HTTPClient *http.Client
+	// MaxUpload bounds one log upload in bytes (default 256 MiB).
+	MaxUpload int64
+}
+
+// loadDotEnv reads KEY=VALUE lines without overriding variables that are already set. Values are never logged.
+func loadDotEnv(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.Trim(strings.TrimSpace(v), `"'`)
+		if _, set := os.LookupEnv(k); !set && k != "" {
+			os.Setenv(k, v)
+		}
+	}
+}
+
+func envInt(get func(string) string, k string, d int64) int64 {
+	if n, err := strconv.ParseInt(get(k), 10, 64); err == nil && n >= 0 {
+		return n
+	}
+	return d
 }
 
 // app bundles what the process needs; tests build it without opening a port.
@@ -33,6 +76,9 @@ type app struct {
 	Users   *identity.FileStore
 	Engine  *abac.Engine
 	closers []func()
+	// Providers are the AI providers found in the environment (possibly none: offline translator only).
+	Providers []ai.Provider
+	client    *http.Client
 }
 
 func (a *app) Close() {
@@ -74,12 +120,37 @@ func newApp(cfg config) (*app, error) {
 		return nil, fmt.Errorf("policies: %w", err)
 	}
 	a.Engine = eng
+	if cfg.Getenv == nil {
+		cfg.Getenv = os.Getenv
+	}
+	window, err := time.ParseDuration(cfg.Getenv("AI_WINDOW"))
+	if err != nil || window <= 0 {
+		window = time.Hour
+	}
+	q := quota.New(quota.Limits{
+		MaxCalls: envInt(cfg.Getenv, "AI_MAX_CALLS", 200), MaxTokens: envInt(cfg.Getenv, "AI_MAX_TOKENS", 300000),
+		UserCalls: envInt(cfg.Getenv, "AI_USER_CALLS", 30), UserTokens: envInt(cfg.Getenv, "AI_USER_TOKENS", 60000), Window: window,
+	})
+	client := cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{Transport: &http.Transport{
+			Proxy: http.ProxyFromEnvironment, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 6 * time.Second,
+			MaxIdleConns: 20, IdleConnTimeout: 5 * time.Minute,
+		}}
+	}
+	a.Providers = ai.FromEnv(cfg.Getenv, client)
+	a.client = client
 	rt := web.NewRouter(web.Deps{
 		Users: users, Sessions: session.New(30*time.Minute, 8*time.Hour, 5, 10000), Engine: eng, Audit: sinks,
 		Hasher: cfg.Hasher, Throttle: identity.NewThrottle(5, 10*time.Minute, 15*time.Minute, 10000),
 		Zones: web.Zones{Corp: corp, VPN: vpn}, CookieInsecure: cfg.CookieInsecure, Recent: ring.Recent,
 	})
 	rt.RegisterAuth()
+	(&logs.Module{
+		Store: logs.NewStore(4), Quota: q, MaxUpload: cfg.MaxUpload,
+		Translator: &ai.Translator{Providers: a.Providers, Quota: q, Total: 7 * time.Second},
+		Offline:    &ai.Translator{Quota: q},
+	}).Register(rt)
 	a.Router, a.Handler = rt, rt.Handler()
 	return a, nil
 }
@@ -93,19 +164,30 @@ func main() {
 	flag.StringVar(&cfg.CorpCIDRs, "corp-cidrs", "127.0.0.0/8,::1/128", "client networks treated as zone corp")
 	flag.StringVar(&cfg.VPNCIDRs, "vpn-cidrs", "", "client networks treated as zone vpn")
 	flag.BoolVar(&cfg.CookieInsecure, "cookie-insecure", false, "development only: plain-HTTP cookie without Secure/__Host-")
+	envFile := flag.String("env", ".env", "dotenv file with AI provider keys (never committed)")
 	flag.Parse()
+	loadDotEnv(*envFile)
 
 	a, err := newApp(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer a.Close()
+	names := make([]string, len(a.Providers))
+	for i, p := range a.Providers {
+		names[i] = p.Name()
+	}
+	ai.WarmUp(context.Background(), a.client, a.Providers)
+	log.Printf("AI providers (in order): %v", names)
+	if len(a.Providers) == 0 {
+		log.Printf("no API keys found: log questions use the offline rule-based translator only")
+	}
 	if len(a.Users.List()) == 0 {
 		log.Printf("WARNING: no users in %s; create one with: go run ./cmd/useradd -users %s -username NAME -role admin -department it -clearance restricted", cfg.UsersPath, cfg.UsersPath)
 	}
 	srv := &http.Server{
 		Addr: cfg.Addr, Handler: a.Handler,
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 30 * time.Second,
 		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

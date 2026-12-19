@@ -14,7 +14,7 @@ import (
 func testCfg(t *testing.T) config {
 	return config{
 		UsersPath: filepath.Join(t.TempDir(), "users.json"), PoliciesPath: "../../policies/default.json",
-		AuditLog: filepath.Join(t.TempDir(), "audit.jsonl"), CorpCIDRs: "127.0.0.0/8", Hasher: identity.Hasher{Iterations: 1000},
+		AuditLog: filepath.Join(t.TempDir(), "audit.jsonl"), CorpCIDRs: "127.0.0.0/8", Hasher: identity.Hasher{Iterations: 1000}, Getenv: func(string) string { return "" },
 	}
 }
 
@@ -80,5 +80,50 @@ func TestBadConfigFailsClosed(t *testing.T) {
 	cfg.PoliciesPath = bad
 	if _, err := newApp(cfg); err == nil {
 		t.Error("invalid policy file must refuse to start")
+	}
+}
+
+func TestProvidersComeFromEnvironmentOnly(t *testing.T) {
+	cfg := testCfg(t)
+	a, err := newApp(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Close()
+	if len(a.Providers) != 0 {
+		t.Fatalf("no keys, no providers: %d", len(a.Providers))
+	}
+	cfg.Getenv = func(k string) string {
+		if k == "GROQ_API_KEY" {
+			return "test-key-not-real"
+		}
+		return ""
+	}
+	a, err = newApp(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if len(a.Providers) != 1 || a.Providers[0].Name() != "groq" {
+		t.Fatalf("%v", a.Providers)
+	}
+}
+
+func TestLogRoutesAreRegisteredAndProtected(t *testing.T) {
+	a, err := newApp(testCfg(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	want := map[string]bool{"POST /api/logs": false, "POST /api/logs/{id}/ask": false, "POST /api/logs/{id}/execute": false, "POST /api/logs/{id}/rows": false}
+	for _, ri := range a.Router.Routes() {
+		if _, ok := want[ri.Pattern]; ok {
+			want[ri.Pattern] = ri.Kind == "abac"
+		}
+	}
+	for p, ok := range want {
+		if !ok {
+			t.Errorf("%s must be registered as an ABAC route", p)
+		}
 	}
 }
