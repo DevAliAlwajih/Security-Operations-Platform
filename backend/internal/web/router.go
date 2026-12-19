@@ -38,6 +38,42 @@ type Ctx struct {
 	Session session.Session
 	// Resource holds the attributes the resolver returned (metadata only).
 	Resource abac.Attrs
+
+	subject abac.Attrs
+	env     abac.Attrs
+	eng     *abac.Engine
+}
+
+// Authorize asks the ABAC engine a further question for the same caller and environment (for example ai.send
+// after log.ask). The decision is audited like every other one. res must carry a string "type".
+func (c *Ctx) Authorize(action string, res abac.Attrs) bool {
+	return c.eng.Decide(abac.Request{Subject: c.subject, Resource: res, Environment: c.env, Action: action}).Allowed
+}
+
+// Option tunes one route.
+type Option func(*routeOpts)
+
+type routeOpts struct{ maxBody int64 }
+
+// DefaultMaxBody is the request body limit of a route that does not choose its own.
+const DefaultMaxBody = 1 << 20
+
+// MaxBody sets the request body limit of one route (for example a large file upload).
+func MaxBody(n int64) Option { return func(o *routeOpts) { o.maxBody = n } }
+
+func buildOpts(opts []Option) routeOpts {
+	o := routeOpts{maxBody: DefaultMaxBody}
+	for _, f := range opts {
+		f(&o)
+	}
+	return o
+}
+
+func limitBody(max int64, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, max)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Handler is a protected handler.
@@ -49,6 +85,9 @@ type Resolver func(r *http.Request, c *Ctx) (abac.Attrs, error)
 
 // ErrResourceNotFound makes Protect answer 404.
 var ErrResourceNotFound = errors.New("resource not found")
+
+// ErrBadRequest makes Protect answer 400 (a resolver found the request itself invalid).
+var ErrBadRequest = errors.New("bad request")
 
 // Deps are the collaborators of the router.
 type Deps struct {
@@ -97,33 +136,36 @@ func (rt *Router) add(info RouteInfo, h http.Handler) {
 }
 
 // Public registers an unauthenticated route. Keep this list tiny: a test pins it.
-func (rt *Router) Public(pattern string, h http.HandlerFunc) {
-	rt.add(RouteInfo{Pattern: pattern, Kind: KindPublic}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func (rt *Router) Public(pattern string, h http.HandlerFunc, opts ...Option) {
+	o := buildOpts(opts)
+	rt.add(RouteInfo{Pattern: pattern, Kind: KindPublic}, limitBody(o.maxBody, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isSafeMethod(r.Method) && !sameOrigin(r) {
 			writeErr(w, http.StatusForbidden, "cross_site")
 			return
 		}
 		h(w, r)
-	}))
+	})))
 }
 
 // Session registers a route open to any signed-in user.
-func (rt *Router) Session(pattern string, h Handler) {
-	rt.add(RouteInfo{Pattern: pattern, Kind: KindSession}, rt.guard("", "", nil, h))
+func (rt *Router) Session(pattern string, h Handler, opts ...Option) {
+	o := buildOpts(opts)
+	rt.add(RouteInfo{Pattern: pattern, Kind: KindSession}, limitBody(o.maxBody, rt.guard("", "", nil, h)))
 }
 
 // Protect registers a route that additionally requires the ABAC engine to permit action on resourceType.
-func (rt *Router) Protect(pattern, action, resourceType string, res Resolver, h Handler) {
+func (rt *Router) Protect(pattern, action, resourceType string, res Resolver, h Handler, opts ...Option) {
+	o := buildOpts(opts)
 	if action == "" || resourceType == "" {
 		panic("web: Protect needs an action and a resource type")
 	}
 	rt.add(RouteInfo{Pattern: pattern, Kind: KindABAC, Action: action, ResourceType: resourceType},
-		rt.guard(action, resourceType, res, h))
+		limitBody(o.maxBody, rt.guard(action, resourceType, res, h)))
 }
 
 // Handler returns the full handler with the common middleware.
 func (rt *Router) Handler() http.Handler {
-	return recoverer(securityHeaders(bodyLimit(rt.mux)))
+	return recoverer(securityHeaders(rt.mux))
 }
 
 func (rt *Router) cookieName() string {
@@ -192,6 +234,9 @@ func (rt *Router) guard(action, resourceType string, res Resolver, h Handler) ht
 			writeErr(w, http.StatusUnauthorized, "unauthenticated")
 			return
 		}
+		c.subject = rt.subjectAttrs(c.User)
+		c.env = abac.Attrs{"session_status": "active", "network_zone": zone}
+		c.eng = rt.d.Engine
 		if unsafe {
 			got := r.Header.Get("X-CSRF-Token")
 			if subtle.ConstantTimeCompare([]byte(got), []byte(c.Session.CSRF)) != 1 {
@@ -207,6 +252,9 @@ func (rt *Router) guard(action, resourceType string, res Resolver, h Handler) ht
 				case errors.Is(err, ErrResourceNotFound):
 					writeErr(w, http.StatusNotFound, "not_found")
 					return
+				case errors.Is(err, ErrBadRequest):
+					writeErr(w, http.StatusBadRequest, "bad_request")
+					return
 				case err != nil:
 					writeErr(w, http.StatusInternalServerError, "internal")
 					return
@@ -217,11 +265,7 @@ func (rt *Router) guard(action, resourceType string, res Resolver, h Handler) ht
 			}
 			attrs["type"] = resourceType // the route decides the type; a resolver cannot widen it
 			c.Resource = attrs
-			d := rt.d.Engine.Decide(abac.Request{
-				Subject: rt.subjectAttrs(c.User), Resource: attrs, Action: action,
-				Environment: abac.Attrs{"session_status": "active", "network_zone": zone},
-			})
-			if !d.Allowed {
+			if !c.Authorize(action, attrs) {
 				writeErr(w, http.StatusForbidden, "forbidden")
 				return
 			}

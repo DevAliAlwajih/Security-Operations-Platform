@@ -94,9 +94,9 @@ func recoverer(next http.Handler) http.Handler {
 	})
 }
 
-func bodyLimit(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		next.ServeHTTP(w, r)
-	})
+// WriteJSON, WriteErr and DecodeJSON are the shared response and request helpers for modules.
+func WriteJSON(w http.ResponseWriter, status int, v any)      { writeJSON(w, status, v) }
+func WriteErr(w http.ResponseWriter, status int, code string) { writeErr(w, status, code) }
+func DecodeJSON(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
+	return decodeJSON(w, r, limit, dst)
 }

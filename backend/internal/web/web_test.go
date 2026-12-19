@@ -505,6 +505,8 @@ func TestProtectResolverBehaviour(t *testing.T) {
 		switch r.PathValue("id") {
 		case "missing":
 			return nil, ErrResourceNotFound
+		case "invalid":
+			return nil, fmt.Errorf("%w: bad value", ErrBadRequest)
 		case "broken":
 			return nil, fmt.Errorf("db exploded with secret=hunter2")
 		}
@@ -522,6 +524,9 @@ func TestProtectResolverBehaviour(t *testing.T) {
 		t.Fatalf("route decides the resource type, got %v", seen["type"])
 	}
 	if rec := c.do("GET", "/api/t/missing", nil, nil); rec.Code != 404 {
+		t.Fatalf("%d", rec.Code)
+	}
+	if rec := c.do("GET", "/api/t/invalid", nil, nil); rec.Code != 400 {
 		t.Fatalf("%d", rec.Code)
 	}
 	rec := c.do("GET", "/api/t/broken", nil, nil)
@@ -759,5 +764,44 @@ func TestUnknownUserCostsAboutAsMuchAsKnownUser(t *testing.T) {
 	known, unknown := measure("alice"), measure("ghost")
 	if unknown < known/2 {
 		t.Fatalf("unknown user is much faster (%v vs %v): username enumeration by timing", unknown, known)
+	}
+}
+
+func TestPerRouteBodyLimitAndAuthorize(t *testing.T) {
+	e := newEnv(t, nil)
+	read := func(w http.ResponseWriter, r *http.Request, c *Ctx) {
+		buf := make([]byte, 0, 1024)
+		tmp := make([]byte, 4096)
+		n := 0
+		for {
+			k, err := r.Body.Read(tmp)
+			n += k
+			if err != nil {
+				if err.Error() != "EOF" {
+					writeErr(w, 413, "too_big")
+					return
+				}
+				break
+			}
+		}
+		_ = buf
+		writeJSON(w, 200, map[string]any{"n": n, "ai": c.Authorize("ai.send", abac.Attrs{"type": "log_dataset", "ai_egress": "masked", "sensitivity": "internal"}),
+			"ai_raw": c.Authorize("ai.send", abac.Attrs{"type": "log_dataset", "ai_egress": "allowed", "sensitivity": "internal"})})
+	}
+	e.rt.Session("POST /api/small", read)
+	e.rt.Session("POST /api/big", read, MaxBody(5<<20))
+	e.h = e.rt.Handler()
+	c := e.loggedIn("alice")
+	body := strings.Repeat("x", 2<<20)
+	hdr := map[string]string{"Content-Type": "text/plain"}
+	if rec := c.do("POST", "/api/small", body, hdr); rec.Code != 413 {
+		t.Fatalf("default limit is 1 MiB: %d", rec.Code)
+	}
+	rec := c.do("POST", "/api/big", body, hdr)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"ai":true`) || !strings.Contains(rec.Body.String(), `"ai_raw":false`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := c.do("POST", "/api/big", strings.Repeat("x", 6<<20), hdr); rec.Code != 413 {
+		t.Fatalf("per-route limit must still apply: %d", rec.Code)
 	}
 }
