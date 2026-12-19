@@ -35,8 +35,8 @@ How the three existing projects map into the platform. Facts below were read fro
 | `POST /api/logs/{id}/rows` | `log.view_raw` | `log_dataset` | |
 | `GET /api/logs`, `GET /api/logs/quota` | session only | caller's own datasets / own quota | |
 | `POST /api/email/analyze` | `email.analyze`, then `ai.send` | `email` | if `ai.send` is denied: heuristics only, response says so |
-| `POST /api/email/batches` | `emailbatch.submit` | `email_batch` (owner = caller, `file_count`) | |
-| `GET /api/email/batches/{id}/events` | `emailbatch.stream` | `email_batch` | owner or admin; fixes unauthenticated access by batch id |
+| `POST /api/email/batches?sensitivity=&ai_egress=` | `emailbatch.submit`, then `ai.send` | `email_batch` (owner = caller, `file_count` re-checked after counting) | if `ai.send` is denied: heuristics only, clean files are `inconclusive` |
+| `GET /api/email/batches/{id}/events` | `emailbatch.stream` | `email_batch` | owner only (admin may view results, not stream); fixes unauthenticated access by batch id |
 | `GET /api/email/batches/{id}/results` | `emailbatch.view_results` | `email_batch` | |
 | `/api/admin/users`, `/api/admin/policies` | `admin.manage_users`, `admin.manage_policies` | `user`, `policy` | admin on `corp`/`vpn` |
 | `GET /api/audit` | `audit.read` | `audit_log` | |
@@ -54,3 +54,25 @@ How the three existing projects map into the platform. Facts below were read fro
 - The old API surface (`/api/load`, `/api/ask`, ... with `dataset_id` in the body) became resource-oriented routes (`/api/logs/{id}/...`) so that the router can load the dataset's metadata and ask ABAC **before** the body is read.
 - `log.view_results` is defined in the policies (auditors) but no route uses it yet: LogSentinel returns results inside `ask`/`execute` and stores none. Decide with the supervisor whether auditors need a results view; it would need stored results.
 - The quota is keyed by user id instead of the TCP peer address.
+
+## 6. Phase 4 notes (phishing-detector in the platform)
+
+- `analysis`, `heuristics` and `llm` are under `backend/internal/email/`, identical to phishing-detector `891c342` except import paths; the original `config` and `httpapi` packages are replaced by `internal/email/module.go` and the platform router.
+- `POST /api/email/analyze` body: `{email, language: en|ar, use_ai?: bool}`. Limits kept: 64 KiB body, 20 KiB email, 5 requests/min (now **per user**), 10 concurrent analyses, 15 s timeout.
+- The email text reaches a provider only if all hold: provider configured, `use_ai` not false, and ABAC permits `ai.send` (requires `subject.ai_consent`). Otherwise only local link checks run: a risk is reported as `suspicious` (partial), and no finding is `inconclusive`, never `no_signs_found`. New response fields: `ai_used`, `ai_note` (`ai_not_permitted | ai_not_configured | ai_disabled_by_request`).
+- Provider order: Groq, then OpenRouter (same env keys as the log module); each non-final attempt gets two thirds of the remaining time.
+- Not ported: the single-provider `ANALYZER` switch and the mock analyzer (tests use fakes; production never answers from a mock).
+
+## 7. Phase 5 notes (phishing_v2 in the platform)
+
+- `emlparse`, `model`, `pipeline` and the heuristics/combined analysis are under `backend/internal/emailbatch/`, identical to phishing_v2 `4df517c` except import paths and the verdict vocabulary (`safe` became `no_signs_found`; a local-only clean file is `inconclusive`). The original `api` and `benchmark` packages and the `godotenv` config are not ported; `internal/emailbatch/module.go` and the platform router replace them.
+- phishing_v2's own AI client is not ported either: the batch analyzer reuses the Phase 4 model chain (`internal/email`) through an adapter that renders the parsed email the same bounded way phishing_v2 did, so there is one provider stack, not three.
+- Limits kept: 20 files per batch (also policy `deny-batch-over-limit`), 2 MiB per file, 4 workers, 30 s per file, 15 s AI budget, 4 concurrent batches, 10 submissions/min (now **per user**). Batches live in memory only (64 max, 15 min TTL) and hold verdicts, never raw email bytes.
+- `permit-batch-owner` and `permit-batch-admin-view` gained a clearance condition (`subject.clearance >= resource.sensitivity`), closing a known hardening gap; scenarios S25/S26 cover it.
+
+## 8. Phase 6 notes (unified frontend)
+
+- One React 18 + TypeScript app (`frontend/src`): `api.ts` (same-origin fetch, in-memory CSRF token sent as `X-CSRF-Token`, Arabic error mapping, 401 back to login), Arabic RTL shell with role-based navigation (audit only for auditor/admin; the backend stays authoritative and 403 is handled gracefully), and pages for logs, single email, batch `.eml` (SSE with results-endpoint fallback), and audit.
+- Log page keeps the LogSentinel contract: inspectable/editable plan steps, re-run via `/execute` without AI, expandable exact raw line numbers, quota and source (`ai:*`/`cache`/`offline`) indicators, generation counter against stale responses.
+- Email verdicts render `inconclusive` as explicitly not safe, with `ai_used`/`ai_note` explained. Single-email sensitivity stays fixed `internal` server-side, so the UI offers no selector for it.
+- The Go binary serves the built frontend: `web.Router.Static` registers `GET /{path...}` on the reviewed public allow-list (login page must load pre-session), never serves `/api/` or files outside the dist directory, no directory listing, SPA fallback to `index.html`. Server flag `-static` defaults to `../frontend/dist` (run from `backend/`); a missing directory logs a warning and serves API only.
