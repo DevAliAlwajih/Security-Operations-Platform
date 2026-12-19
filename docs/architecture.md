@@ -58,10 +58,10 @@ Single sign-on, passkeys, a policy editing UI, multi-instance deployment, and a 
 | 0 | repository skeleton, design documents | done |
 | 1 | ABAC engine with tests built on resources from all three projects | done |
 | 2 | users, login, sessions, protection middleware and route-coverage test | done |
-| 3 | port LogSentinel behind ABAC (backend; its UI moves in phase 6) | done |
-| 4 | port phishing-detector | |
-| 5 | port phishing_v2 | |
-| 6 | unified frontend | |
+| 3 | port LogSentinel behind ABAC (backend; UI in phase 6) | done |
+| 4 | port phishing-detector (backend; UI in phase 6) | done |
+| 5 | port phishing_v2 behind ABAC (backend; UI in phase 6) | done |
+| 6 | unified frontend (Arabic RTL, served by the Go binary from frontend/dist) | done |
 | 7 | security test suite (authorization matrix, ownership isolation, concurrency) | |
 
 ## 6. Questions for the supervisor
