@@ -554,7 +554,7 @@ func TestRegistrationIsStrict(t *testing.T) {
 
 // ---- Route coverage: no route may exist without protection ----
 
-var publicAllowList = map[string]bool{"GET /api/health": true, "POST /api/auth/login": true}
+var publicAllowList = map[string]bool{"GET /api/health": true, "POST /api/auth/login": true, "GET /{path...}": true}
 
 var paramRe = regexp.MustCompile(`\{[^}]*\}`)
 
@@ -568,6 +568,7 @@ func TestEveryRouteIsProtected(t *testing.T) {
 	// Representative sample of protected routes in addition to the real ones, to prove the walker works.
 	e.rt.Protect("POST /api/zz/{id}", "log.execute", "log_dataset", nil, func(w http.ResponseWriter, _ *http.Request, _ *Ctx) { writeJSON(w, 200, nil) })
 	e.rt.Session("GET /api/zz-session", func(w http.ResponseWriter, _ *http.Request, _ *Ctx) { writeJSON(w, 200, nil) })
+	e.rt.Static(t.TempDir())
 	e.h = e.rt.Handler()
 
 	routes := e.rt.Routes()

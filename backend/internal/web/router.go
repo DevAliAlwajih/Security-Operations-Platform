@@ -7,7 +7,11 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"os"
+	"path"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"securityplatform/internal/abac"
@@ -145,6 +149,57 @@ func (rt *Router) Public(pattern string, h http.HandlerFunc, opts ...Option) {
 		}
 		h(w, r)
 	})))
+}
+
+// Static serves the built frontend (Phase 6) from dir as public files: the
+// login page must load before any session exists, so this is on the reviewed
+// public allow-list. It never serves /api/ paths, directory listings, or
+// anything outside dir; unknown non-API paths fall back to index.html (SPA).
+func (rt *Router) Static(dir string) {
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		panic("web: bad static dir: " + err.Error())
+	}
+	rt.Public("GET /{path...}", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+			writeErr(w, http.StatusNotFound, "not_found")
+			return
+		}
+		clean := path.Clean("/" + r.URL.Path)
+		full := filepath.Join(root, filepath.FromSlash(clean))
+		if full != root && !strings.HasPrefix(full, root+string(filepath.Separator)) {
+			writeErr(w, http.StatusNotFound, "not_found")
+			return
+		}
+		if st, err := os.Stat(full); err == nil && st.Mode().IsRegular() {
+			serveFile(w, r, full, st)
+			return
+		}
+		if path.Ext(clean) != "" {
+			writeErr(w, http.StatusNotFound, "not_found")
+			return
+		}
+		index := filepath.Join(root, "index.html")
+		st, err := os.Stat(index)
+		if err != nil || !st.Mode().IsRegular() {
+			writeErr(w, http.StatusNotFound, "not_found")
+			return
+		}
+		serveFile(w, r, index, st)
+	})
+}
+
+func serveFile(w http.ResponseWriter, r *http.Request, name string, st os.FileInfo) {
+	f, err := os.Open(name)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found")
+		return
+	}
+	defer f.Close()
+	if strings.HasSuffix(name, "index.html") {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	http.ServeContent(w, r, filepath.Base(name), st.ModTime(), f)
 }
 
 // Session registers a route open to any signed-in user.
