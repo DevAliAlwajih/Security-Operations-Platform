@@ -37,7 +37,7 @@ There are no default credentials: the server starts with zero users. Passwords a
 
 ## Status
 
-Phases 0 (design), 1 (ABAC engine), 2 (users, login, sessions, protected routing) and 3 (LogSentinel behind ABAC) are done; Phase 4 (port phishing-detector) is next. The frontend for the log module arrives in Phase 6. See the roadmap in `docs/architecture.md`.
+Phases 0 (design), 1 (ABAC engine), 2 (users, login, sessions, protected routing), 3 (LogSentinel behind ABAC), 4 (phishing-detector behind ABAC) 5 (phishing_v2 batches behind ABAC) and 6 (unified Arabic RTL frontend) are done; Phase 7 (security test suite) is next. See the roadmap in `docs/architecture.md`.
 
 ## Documents
 
@@ -57,3 +57,15 @@ Phases 0 (design), 1 (ABAC engine), 2 (users, login, sessions, protected routing
 ## Log module at a glance
 
 `backend/internal/logs`: upload a log file, ask in plain English, edit the plan and re-run without AI, view exact raw lines. Only a masked question can ever reach an AI provider; a second ABAC decision (`ai.send`) gates even that, and falls back to the offline translator. AI keys go in `backend/.env` (git-ignored; template: `backend/.env.example`). Generate a 50,000-row test file: `cd backend; go run ./cmd/gen -n 50000 -out data/sample.log`.
+
+## Email module at a glance
+
+`POST /api/email/analyze` (`backend/internal/email`): local link checks always run; the AI model sees the email only when ABAC permits `ai.send` (user consent required). Without that, the answer is `suspicious` (local risk found) or `inconclusive` and never "safe".
+
+## Email batch module at a glance
+
+`POST /api/email/batches` (`backend/internal/emailbatch`): upload up to 20 `.eml` files (multipart field `files`, optional `?sensitivity=` and `?ai_egress=allowed|none`), then stream live results as SSE from `GET /api/email/batches/{id}/events` or read them from `GET /api/email/batches/{id}/results`. A batch is bound to its owner — another user holding the id is denied, an admin may view results but not stream. Email content reaches a provider only when ABAC permits `ai.send` (consent required); otherwise heuristics only and a clean file is `inconclusive`, never safe.
+
+## Frontend at a glance
+
+`frontend/` (React 18 + TypeScript, no CSS framework, CSP self-only): Arabic RTL shell with login/session restore, log investigation (upload, ask, inspectable/editable plan re-run without AI, exact raw lines, quota), single-email analysis (inconclusive is never shown as safe; `ai_note` explained), batch `.eml` analysis with live SSE results, and an audit page for auditor/admin. The session cookie is HttpOnly; the CSRF token is kept in memory only and sent as `X-CSRF-Token` on mutations. The Go server serves `frontend/dist` itself (`-static` flag, default `../frontend/dist` when run from `backend/`); unknown non-API paths fall back to `index.html`, and `/api/` is never served from disk.
