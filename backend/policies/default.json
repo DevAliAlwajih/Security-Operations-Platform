@@ -313,10 +313,13 @@
     },
     {
       "id": "permit-ai-send-masked",
-      "description": "",
+      "description": "Masked egress exists only for log datasets, and only at or below the caller's clearance.",
       "effect": "permit",
       "actions": [
         "ai.send"
+      ],
+      "resource_types": [
+        "log_dataset"
       ],
       "when": [
         {
@@ -331,12 +334,17 @@
           "attr": "resource.ai_egress",
           "op": "eq",
           "value": "masked"
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
         }
       ]
     },
     {
       "id": "permit-ai-send-allowed-consent",
-      "description": "",
+      "description": "Consented content egress, only at or below the caller's clearance.",
       "effect": "permit",
       "actions": [
         "ai.send"
@@ -363,6 +371,11 @@
           "attr": "subject.ai_consent",
           "op": "eq",
           "value": true
+        },
+        {
+          "attr": "subject.clearance",
+          "op": "level_gte",
+          "ref": "resource.sensitivity"
         }
       ]
     },
