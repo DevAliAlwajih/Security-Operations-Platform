@@ -3,7 +3,7 @@
 > **العربية:** كل طلب يُقيَّم من أربعة أنواع من السمات: المستخدم، المورد، الإجراء، والبيئة. القرار إما سماح أو رفض.
 > **English:** every request is evaluated from four kinds of attributes: subject, resource, action and environment. The decision is permit or deny.
 
-Status: implemented in `backend/internal/abac`; the scenarios below run as `TestScenarios` against `backend/internal/abac/testdata/default-policies.json`.
+Status: implemented in `backend/internal/abac`; the scenarios below run as `TestScenarios` against `backend/policies/default.json`.
 
 ## 1. Principles / المبادئ
 
