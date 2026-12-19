@@ -1,5 +1,5 @@
 // Command server is the single binary of the Security Operations Platform.
-// Phase 2: identity, sessions and ABAC-protected routing. Product modules are added in later phases.
+// Identity, sessions, ABAC-protected routing, log/email/batch modules and the built frontend.
 package main
 
 import (
@@ -18,6 +18,10 @@ import (
 	"time"
 
 	"securityplatform/internal/abac"
+	"securityplatform/internal/email"
+	emailanalysis "securityplatform/internal/email/analysis"
+	"securityplatform/internal/email/llm"
+	"securityplatform/internal/emailbatch"
 	"securityplatform/internal/identity"
 	"securityplatform/internal/logs"
 	"securityplatform/internal/logs/ai"
@@ -36,6 +40,8 @@ type config struct {
 	HTTPClient *http.Client
 	// MaxUpload bounds one log upload in bytes (default 256 MiB).
 	MaxUpload int64
+	// StaticDir is the built frontend directory (frontend/dist). Empty: API only.
+	StaticDir string
 }
 
 // loadDotEnv reads KEY=VALUE lines without overriding variables that are already set. Values are never logged.
@@ -60,6 +66,28 @@ func loadDotEnv(path string) {
 			os.Setenv(k, v)
 		}
 	}
+}
+
+// emailAnalyzer builds the phishing model clients from the same keys as the log module (Groq first, then
+// OpenRouter). It returns nil when no key is set: the email module then runs local link checks only.
+func emailAnalyzer(get func(string) string) emailanalysis.Analyzer {
+	or := func(v, d string) string {
+		if v != "" {
+			return v
+		}
+		return d
+	}
+	var as []emailanalysis.Analyzer
+	if k := get("GROQ_API_KEY"); k != "" {
+		as = append(as, llm.NewGroq(k, or(get("GROQ_MODEL"), "openai/gpt-oss-120b"), or(get("GROQ_ENDPOINT"), "https://api.groq.com/openai/v1/chat/completions")))
+	}
+	if k := get("OPENROUTER_API_KEY"); k != "" {
+		as = append(as, llm.NewOpenRouter(k, or(get("OPENROUTER_MODEL"), "google/gemma-4-26b-a4b-it:free"), or(get("OPENROUTER_ENDPOINT"), "https://openrouter.ai/api/v1/chat/completions")))
+	}
+	if len(as) == 0 {
+		return nil
+	}
+	return email.Chain(as...)
 }
 
 func envInt(get func(string) string, k string, d int64) int64 {
@@ -151,6 +179,16 @@ func newApp(cfg config) (*app, error) {
 		Translator: &ai.Translator{Providers: a.Providers, Quota: q, Total: 7 * time.Second},
 		Offline:    &ai.Translator{Quota: q},
 	}).Register(rt)
+	emailAI := emailAnalyzer(cfg.Getenv)
+	(&email.Module{AI: emailAI}).Register(rt)
+	(&emailbatch.Module{AI: emailAI}).Register(rt)
+	if cfg.StaticDir != "" {
+		if st, err := os.Stat(cfg.StaticDir); err == nil && st.IsDir() {
+			rt.Static(cfg.StaticDir)
+		} else {
+			log.Printf("WARNING: static dir %s not found; serving API only (build the frontend first)", cfg.StaticDir)
+		}
+	}
 	a.Router, a.Handler = rt, rt.Handler()
 	return a, nil
 }
@@ -164,6 +202,7 @@ func main() {
 	flag.StringVar(&cfg.CorpCIDRs, "corp-cidrs", "127.0.0.0/8,::1/128", "client networks treated as zone corp")
 	flag.StringVar(&cfg.VPNCIDRs, "vpn-cidrs", "", "client networks treated as zone vpn")
 	flag.BoolVar(&cfg.CookieInsecure, "cookie-insecure", false, "development only: plain-HTTP cookie without Secure/__Host-")
+	flag.StringVar(&cfg.StaticDir, "static", "../frontend/dist", "built frontend directory to serve (empty: API only)")
 	envFile := flag.String("env", ".env", "dotenv file with AI provider keys (never committed)")
 	flag.Parse()
 	loadDotEnv(*envFile)

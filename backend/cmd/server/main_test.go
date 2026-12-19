@@ -127,3 +127,76 @@ func TestLogRoutesAreRegisteredAndProtected(t *testing.T) {
 		}
 	}
 }
+
+func TestEmailRouteIsProtectedAndAIOptional(t *testing.T) {
+	a, err := newApp(testCfg(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	found := false
+	for _, ri := range a.Router.Routes() {
+		if ri.Pattern == "POST /api/email/analyze" {
+			found = ri.Kind == "abac" && ri.Action == "email.analyze"
+		}
+	}
+	if !found {
+		t.Fatal("POST /api/email/analyze must be an ABAC route for email.analyze")
+	}
+	if emailAnalyzer(func(string) string { return "" }) != nil {
+		t.Fatal("no keys: no analyzer")
+	}
+	if emailAnalyzer(func(k string) string {
+		if k == "GROQ_API_KEY" || k == "OPENROUTER_API_KEY" {
+			return "x"
+		}
+		return ""
+	}) == nil {
+		t.Fatal("keys: analyzer expected")
+	}
+}
+
+func TestEmailBatchRoutesAreProtected(t *testing.T) {
+	a, err := newApp(testCfg(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	want := map[string]string{
+		"POST /api/email/batches":             "emailbatch.submit",
+		"GET /api/email/batches/{id}/events":  "emailbatch.stream",
+		"GET /api/email/batches/{id}/results": "emailbatch.view_results",
+	}
+	for _, ri := range a.Router.Routes() {
+		if action, ok := want[ri.Pattern]; ok {
+			if ri.Kind != "abac" || ri.Action != action || ri.ResourceType != "email_batch" {
+				t.Errorf("%s registered as %+v, want ABAC %s on email_batch", ri.Pattern, ri, action)
+			}
+			delete(want, ri.Pattern)
+		}
+	}
+	for p := range want {
+		t.Errorf("%s not registered", p)
+	}
+}
+
+func TestStaticFrontendIsServed(t *testing.T) {
+	cfg := testCfg(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<html>spa</html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg.StaticDir = dir
+	a, err := newApp(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	for path, want := range map[string]int{"/": 200, "/logs": 200, "/api/health": 200, "/api/nope": 404} {
+		rec := httptest.NewRecorder()
+		a.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != want {
+			t.Errorf("GET %s: %d, want %d", path, rec.Code, want)
+		}
+	}
+}
