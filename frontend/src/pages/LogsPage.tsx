@@ -16,7 +16,7 @@ import {
 } from "../api";
 
 function errText(e: unknown): string {
-  return e instanceof ApiError ? e.message : "حدث خطأ غير متوقع";
+  return e instanceof ApiError ? e.message : "An unexpected error occurred.";
 }
 
 function describeStep(s: PlanStep): string {
@@ -25,18 +25,18 @@ function describeStep(s: PlanStep): string {
     .join(" AND ");
   switch (s.op) {
     case "filter":
-      return `تصفية: ${conds}`;
+      return `Filter: ${conds}`;
     case "group_count":
-      return `تجميع حسب ${s.group_by ?? ""} والعدّ`;
+      return `Group by ${s.group_by ?? ""} and count`;
     case "threshold":
-      return `إبقاء المجموعات بعدد ≥ ${s.min ?? 0}${s.max ? ` و≤ ${s.max}` : ""}`;
+      return `Keep groups with count ≥ ${s.min ?? 0}${s.max ? ` and ≤ ${s.max}` : ""}`;
     case "sequence": {
       const f = (s.first?.conds ?? []).map((c) => `${c.field} ${c.op} ${c.value ?? ""}`).join(" AND ");
       const t = (s.then?.conds ?? []).map((c) => `${c.field} ${c.op} ${c.value ?? ""}`).join(" AND ");
-      return `تسلسل لكل ${s.key ?? ""}: ‏${s.first?.min_count ?? 0}+ من [${f}] ثم [${t}] خلال ${s.within_minutes ?? 0} دقيقة`;
+      return `Sequence per ${s.key ?? ""}: ${s.first?.min_count ?? 0}+ of [${f}] then [${t}] within ${s.within_minutes ?? 0} minutes`;
     }
     case "sort_limit":
-      return `فرز حسب ${s.sort_by ?? "count"} ${s.desc ? "تنازلي" : "تصاعدي"}، حد ${s.limit ?? 0}`;
+      return `Sort by ${s.sort_by ?? "count"} ${s.desc ? "descending" : "ascending"}, limit ${s.limit ?? 0}`;
     default:
       return s.op;
   }
@@ -55,6 +55,8 @@ export default function LogsPage({ user }: { user: User }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [rawRows, setRawRows] = useState<Record<string, { line: number; raw: string }[]>>({});
+  const [fileName, setFileName] = useState("");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const gen = useRef(0);
   const canUpload = user.role === "analyst" || user.role === "admin";
 
@@ -160,25 +162,25 @@ export default function LogsPage({ user }: { user: User }) {
   }
 
   const sourceLabel = (s: string) =>
-    s.startsWith("ai:") ? `ذكاء اصطناعي (${s.slice(3)})` : s === "cache" ? "ذاكرة مؤقتة" : "محلي (offline)";
+    s.startsWith("ai:") ? `AI (${s.slice(3)})` : s === "cache" ? "Cache" : "Local (offline)";
 
   return (
     <div>
       <div className="card">
-        <h2>تحقيق السجلات (LogSentinel)</h2>
+        <h2>Log investigation (LogSentinel)</h2>
         <p className="small">
-          لا تغادر السطور الخام الخادم أبدًا؛ يصل المزوّدَ السؤالُ المقنّع فقط عند سماح ABAC.
+          Raw log lines never leave the server; only the sanitized question reaches the provider when permitted by ABAC.
         </p>
         {quota && (
           <p className="small" data-testid="quota">
-            حصتك: {quota.you.calls}/{quota.you.max_calls} مكالمة، {quota.you.tokens}/
-            {quota.you.max_tokens} token — الإجمالي: {quota.global.calls}/{quota.global.max_calls}
+            Your quota: {quota.you.calls}/{quota.you.max_calls} calls, {quota.you.tokens}/
+            {quota.you.max_tokens} tokens — Global: {quota.global.calls}/{quota.global.max_calls}
           </p>
         )}
         {canUpload ? (
           <div className="inline">
             <div>
-              <label htmlFor="sens">حساسية المجموعة</label>
+              <label htmlFor="sens">Dataset sensitivity</label>
               <select
                 id="sens"
                 value={sens}
@@ -192,49 +194,65 @@ export default function LogsPage({ user }: { user: User }) {
               </select>
             </div>
             <div>
-              <label htmlFor="logfile">ملف سجلات (JSONL/CSV)</label>
-              <input
-                id="logfile"
-                type="file"
-                disabled={busy === "upload"}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void onUpload(f);
-                  e.target.value = "";
-                }}
-              />
+              <label htmlFor="logfile">Log file (JSONL/CSV)</label>
+              <div className="file-picker">
+                <input
+                  ref={fileInputRef}
+                  id="logfile"
+                  type="file"
+                  className="sr-only"
+                  disabled={busy === "upload"}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      setFileName(f.name);
+                      void onUpload(f);
+                    }
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={busy === "upload"}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Choose file
+                </button>
+                <span className="small">{fileName || "No file chosen"}</span>
+              </div>
             </div>
           </div>
         ) : (
-          <p className="notice">دورك ({user.role}) لا يسمح برفع مجموعات سجلات.</p>
+          <p className="notice">Your role ({user.role}) does not allow uploading log datasets.</p>
         )}
         {loadInfo && (
           <div className="okbox">
-            رُفعت المجموعة: {loadInfo.lines} سطرًا، {loadInfo.records} سجلًا صالحًا،{" "}
-            {loadInfo.malformed} مشوّهًا، {loadInfo.blank} فارغًا
+            Dataset uploaded: {loadInfo.lines} lines, {loadInfo.records} valid records,{" "}
+            {loadInfo.malformed} malformed, {loadInfo.blank} blank
             {Object.entries(loadInfo.malformed_by_reason ?? {}).map(([k, v]) => (
               <span key={k}>
                 {" "}
                 — <span className="mono">{k}</span>: {v}
               </span>
             ))}
-            {loadInfo.truncated && <span> (اقتُطع: {loadInfo.truncated_why})</span>}
+            {loadInfo.truncated && <span> (truncated: {loadInfo.truncated_why})</span>}
           </div>
         )}
-        <label htmlFor="dataset">مجموعاتي</label>
+        <label htmlFor="dataset">My datasets</label>
         <select id="dataset" value={selected} onChange={(e) => setSelected(e.target.value)}>
-          <option value="">— اختر مجموعة —</option>
+          <option value="">— Select a dataset —</option>
           {datasets.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.name || d.id} — {d.sensitivity} — {d.records} سجلًا، {d.malformed} مشوّهًا
+              {d.name || d.id} — {d.sensitivity} — {d.records} records, {d.malformed} malformed
             </option>
           ))}
         </select>
       </div>
 
       <div className="card">
-        <h2>اسأل بلغة طبيعية</h2>
-        <label htmlFor="question">السؤال</label>
+        <h2>Ask in natural language</h2>
+        <label htmlFor="question">Question</label>
         <textarea
           id="question"
           rows={2}
@@ -244,19 +262,19 @@ export default function LogsPage({ user }: { user: User }) {
         />
         <p>
           <button onClick={() => void onAsk()} disabled={!selected || busy !== ""}>
-            {busy === "ask" ? "جارٍ التنفيذ…" : "اسأل"}
+            {busy === "ask" ? "Running…" : "Ask"}
           </button>
         </p>
         {askMeta && (
           <p className="small">
-            المصدر: <span className="badge">{sourceLabel(askMeta.source)}</span>{" "}
-            {askMeta.degraded && <span className="badge inconclusive">وضع متدهور</span>}{" "}
-            {!askMeta.ai_allowed && <span className="badge">ABAC منع الإرسال للذكاء</span>}{" "}
+            Source: <span className="badge">{sourceLabel(askMeta.source)}</span>{" "}
+            {askMeta.degraded && <span className="badge inconclusive">Degraded mode</span>}{" "}
+            {!askMeta.ai_allowed && <span className="badge">ABAC blocked AI</span>}{" "}
             {askMeta.elapsed_ms}ms
             {askMeta.sanitized && (
               <>
                 {" "}
-                — السؤال المقنّع: <span className="mono">{askMeta.sanitized}</span>
+                — Sanitized question: <span className="mono">{askMeta.sanitized}</span>
               </>
             )}
           </p>
@@ -272,7 +290,7 @@ export default function LogsPage({ user }: { user: User }) {
 
       {plan && (
         <div className="card">
-          <h2>خطة التنفيذ (قابلة للفحص والتعديل)</h2>
+          <h2>Execution plan (inspectable and editable)</h2>
           {plan.steps.map((s, i) => (
             <div className="step" key={i} data-testid={`step-${i}`}>
               <div className="head">
@@ -281,7 +299,7 @@ export default function LogsPage({ user }: { user: User }) {
                 </strong>
                 {result?.trace?.[i] && (
                   <span className="small">
-                    {result.trace[i].in} ← {result.trace[i].out} ({result.trace[i].kind})
+                    {result.trace[i].in} → {result.trace[i].out} ({result.trace[i].kind})
                   </span>
                 )}
               </div>
@@ -290,7 +308,7 @@ export default function LogsPage({ user }: { user: User }) {
                 <div className="inline" key={ci}>
                   <div>
                     <label htmlFor={`cond-${i}-${ci}`}>
-                      قيمة <span className="mono">{c.field} {c.op}</span>
+                      Value for <span className="mono">{c.field} {c.op}</span>
                     </label>
                     <input
                       id={`cond-${i}-${ci}`}
@@ -303,7 +321,7 @@ export default function LogsPage({ user }: { user: User }) {
               {s.op === "threshold" && (
                 <div className="inline">
                   <div>
-                    <label htmlFor={`min-${i}`}>الحد الأدنى min</label>
+                    <label htmlFor={`min-${i}`}>Minimum (min)</label>
                     <input
                       id={`min-${i}`}
                       type="number"
@@ -316,7 +334,7 @@ export default function LogsPage({ user }: { user: User }) {
               {s.op === "sequence" && (
                 <div className="inline">
                   <div>
-                    <label htmlFor={`within-${i}`}>خلال (دقائق)</label>
+                    <label htmlFor={`within-${i}`}>Within (minutes)</label>
                     <input
                       id={`within-${i}`}
                       type="number"
@@ -325,7 +343,7 @@ export default function LogsPage({ user }: { user: User }) {
                     />
                   </div>
                   <div>
-                    <label htmlFor={`mincount-${i}`}>عدد المرحلة الأولى على الأقل</label>
+                    <label htmlFor={`mincount-${i}`}>Minimum first-stage count</label>
                     <input
                       id={`mincount-${i}`}
                       type="number"
@@ -342,7 +360,7 @@ export default function LogsPage({ user }: { user: User }) {
               {s.op === "sort_limit" && (
                 <div className="inline">
                   <div>
-                    <label htmlFor={`limit-${i}`}>الحد limit</label>
+                    <label htmlFor={`limit-${i}`}>Limit</label>
                     <input
                       id={`limit-${i}`}
                       type="number"
@@ -356,7 +374,7 @@ export default function LogsPage({ user }: { user: User }) {
           ))}
           <p>
             <button onClick={() => void onExecute()} disabled={!selected || busy !== ""}>
-              {busy === "execute" ? "جارٍ التنفيذ…" : "أعد التنفيذ بدون ذكاء اصطناعي"}
+              {busy === "execute" ? "Running…" : "Re-run without AI"}
             </button>
           </p>
         </div>
@@ -364,18 +382,18 @@ export default function LogsPage({ user }: { user: User }) {
 
       {result && (
         <div className="card">
-          <h2>النتيجة</h2>
+          <h2>Result</h2>
           <p className="small">
-            النوع: <span className="mono">{result.kind}</span> — المجموع: {result.total} —{" "}
-            {result.elapsed_ms}ms{result.truncated ? " — مقتطعة للعرض" : ""}
+            Kind: <span className="mono">{result.kind}</span> — Total: {result.total} —{" "}
+            {result.elapsed_ms}ms{result.truncated ? " — truncated for display" : ""}
           </p>
           {result.kind === "groups" ? (
             <table>
               <thead>
                 <tr>
-                  <th>المفتاح</th>
-                  <th>العدد</th>
-                  <th>السطور</th>
+                  <th>Key</th>
+                  <th>Count</th>
+                  <th>Lines</th>
                   <th></th>
                 </tr>
               </thead>
@@ -385,11 +403,11 @@ export default function LogsPage({ user }: { user: User }) {
                     <td className="mono">{g.key}</td>
                     <td>{g.count}</td>
                     <td>
-                      {g.lines_total} سطرًا{g.detail ? ` — ${g.detail}` : ""}
+                      {g.lines_total} line(s){g.detail ? ` — ${g.detail}` : ""}
                     </td>
                     <td>
                       <button className="ghost" onClick={() => void showRows(g.key, g.lines)}>
-                        اعرض السطور الخام
+                        Show raw lines
                       </button>
                       {(rawRows[g.key] ?? []).map((r) => (
                         <div className="rawline" key={r.line}>
@@ -403,9 +421,9 @@ export default function LogsPage({ user }: { user: User }) {
             </table>
           ) : (
             <div>
-              <p>{result.lines_total} سطرًا مطابقًا</p>
+              <p>{result.lines_total} matching line(s)</p>
               <button className="ghost" onClick={() => void showRows("__rows", result.lines ?? [])}>
-                اعرض السطور الخام
+                Show raw lines
               </button>
               {(rawRows["__rows"] ?? []).map((r) => (
                 <div className="rawline" key={r.line}>

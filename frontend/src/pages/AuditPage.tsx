@@ -18,7 +18,7 @@ export default function AuditPage() {
       if (e instanceof ApiError && e.status === 403) {
         setForbidden(true);
       } else {
-        setError(e instanceof ApiError ? e.message : "حدث خطأ غير متوقع");
+        setError(e instanceof ApiError ? e.message : "An unexpected error occurred.");
       }
     } finally {
       setBusy(false);
@@ -32,11 +32,11 @@ export default function AuditPage() {
 
   return (
     <div className="card">
-      <h2>سجل التدقيق (ABAC)</h2>
-      <p className="small">قرارات السماح والرفض فقط — بلا محتوى بريد أو سطور سجلات.</p>
+      <h2>Audit log (ABAC)</h2>
+      <p className="small">Allow and deny decisions only — no email content or log lines.</p>
       <div className="inline">
         <div>
-          <label htmlFor="audit-limit">عدد الأحداث</label>
+          <label htmlFor="audit-limit">Event count</label>
           <select
             id="audit-limit"
             value={limit}
@@ -51,13 +51,13 @@ export default function AuditPage() {
         </div>
         <div>
           <button onClick={() => void load(limit)} disabled={busy}>
-            {busy ? "جارٍ التحميل…" : "حدّث"}
+            {busy ? "Loading…" : "Refresh"}
           </button>
         </div>
       </div>
       {forbidden && (
         <div className="error" role="alert">
-          ليست لديك صلاحية قراءة سجل التدقيق (يلزم دور auditor أو admin).
+          You do not have permission to read the audit log (auditor or admin role required).
         </div>
       )}
       {error && (
@@ -69,12 +69,12 @@ export default function AuditPage() {
         <table>
           <thead>
             <tr>
-              <th>الوقت</th>
-              <th>الفاعل</th>
-              <th>الفعل</th>
-              <th>المورد</th>
-              <th>القرار</th>
-              <th>السبب / السياسات</th>
+              <th>Time</th>
+              <th>Subject</th>
+              <th>Action</th>
+              <th>Resource</th>
+              <th>Decision</th>
+              <th>Reason / Policies</th>
             </tr>
           </thead>
           <tbody>
@@ -88,7 +88,7 @@ export default function AuditPage() {
                 </td>
                 <td>
                   <span className={`badge ${e.allowed ? "allow" : "deny"}`}>
-                    {e.allowed ? "سماح" : "رفض"}
+                    {e.allowed ? "Allow" : "Deny"}
                   </span>
                 </td>
                 <td className="mono">
@@ -101,7 +101,7 @@ export default function AuditPage() {
           </tbody>
         </table>
       )}
-      {!forbidden && !busy && events.length === 0 && <p className="small">لا أحداث بعد.</p>}
+      {!forbidden && !busy && events.length === 0 && <p className="small">No events yet.</p>}
     </div>
   );
 }

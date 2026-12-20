@@ -2,23 +2,23 @@ import { useState } from "react";
 import { api, ApiError, EmailResponse, User } from "../api";
 
 export const VERDICT_LABELS: Record<string, string> = {
-  phishing: "تصيّد (phishing)",
-  suspicious: "مشبوه (suspicious)",
-  inconclusive: "غير حاسم (inconclusive) — لا يُعدّ آمنًا",
-  no_signs_found: "لا علامات تصيّد (no_signs_found)",
+  phishing: "Phishing (phishing)",
+  suspicious: "Suspicious (suspicious)",
+  inconclusive: "Inconclusive (inconclusive) — do not treat as safe",
+  no_signs_found: "No signs of phishing (no_signs_found)",
 };
 
 export const AI_NOTE_LABELS: Record<string, string> = {
   ai_not_permitted:
-    "لم يُرسل البريد إلى الذكاء الاصطناعي: سياسة ABAC لم تسمح (يلزم ai_consent). النتيجة من الفحوص المحلية فقط.",
+    "Email was not sent to AI: ABAC policy did not permit it (ai_consent required). Result is from local checks only.",
   ai_not_configured:
-    "لا يوجد مزوّد ذكاء مهيأ على الخادم. النتيجة من الفحوص المحلية فقط.",
-  ai_disabled_by_request: "أوقفتَ الذكاء الاصطناعي بنفسك. النتيجة من الفحوص المحلية فقط.",
+    "No AI provider is configured on the server. Result is from local checks only.",
+  ai_disabled_by_request: "You disabled AI for this request. Result is from local checks only.",
 };
 
 export default function EmailPage({ user }: { user: User }) {
   const [text, setText] = useState("");
-  const [lang, setLang] = useState("ar");
+  const [lang, setLang] = useState("en");
   const [useAI, setUseAI] = useState(true);
   const [res, setRes] = useState<EmailResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export default function EmailPage({ user }: { user: User }) {
     try {
       setRes(await api.analyzeEmail(text, lang, useAI));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "حدث خطأ غير متوقع");
+      setError(e instanceof ApiError ? e.message : "An unexpected error occurred.");
     } finally {
       setBusy(false);
     }
@@ -39,25 +39,25 @@ export default function EmailPage({ user }: { user: User }) {
 
   return (
     <div className="card">
-      <h2>تحليل بريد واحد</h2>
+      <h2>Single email analysis</h2>
       <p className="small">
-        الحساسية ثابتة <span className="mono">internal</span> في الخادم لهذا المسار.
+        Sensitivity is fixed to <span className="mono">internal</span> on the server for this route.
         {!user.ai_consent &&
-          " حسابك بلا ai_consent، لذا لن يغادر نص البريد الخادم وستكون النتيجة محلية فقط."}
+          " Your account does not have ai_consent, so the email text will not leave the server and the result will be local only."}
       </p>
-      <label htmlFor="email-text">نص البريد</label>
+      <label htmlFor="email-text">Email text</label>
       <textarea
         id="email-text"
         rows={10}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="الصق نص البريد هنا…"
+        placeholder="Paste the email text here…"
       />
       <div className="inline">
         <div>
-          <label htmlFor="email-lang">لغة الرد</label>
+          <label htmlFor="email-lang">Response language</label>
           <select id="email-lang" value={lang} onChange={(e) => setLang(e.target.value)}>
-            <option value="ar">العربية</option>
+            <option value="ar">Arabic</option>
             <option value="en">English</option>
           </select>
         </div>
@@ -70,12 +70,12 @@ export default function EmailPage({ user }: { user: User }) {
           onChange={(e) => setUseAI(e.target.checked)}
         />
         <label htmlFor="use-ai" style={{ margin: 0 }}>
-          اسمح بإرسال النص إلى الذكاء الاصطناعي (عند سماح ABAC)
+          Allow sending content to AI (when permitted by ABAC)
         </label>
       </div>
       <p>
         <button onClick={() => void analyze()} disabled={busy || !text.trim()}>
-          {busy ? "جارٍ التحليل…" : "حلّل"}
+          {busy ? "Analyzing…" : "Analyze"}
         </button>
       </p>
       {error && (
@@ -86,21 +86,21 @@ export default function EmailPage({ user }: { user: User }) {
       {res && (
         <div data-testid="email-result">
           <p>
-            الحكم:{" "}
+            Verdict:{" "}
             <span className={`badge ${res.verdict}`}>
               {VERDICT_LABELS[res.verdict] ?? res.verdict}
             </span>{" "}
-            {res.partial && <span className="badge">جزئي (partial)</span>}{" "}
+            {res.partial && <span className="badge">Partial (partial)</span>}{" "}
             {res.ai_used ? (
-              <span className="badge">استُخدم الذكاء الاصطناعي</span>
+              <span className="badge">AI used</span>
             ) : (
-              <span className="badge">فحوص محلية فقط</span>
+              <span className="badge">Local checks only</span>
             )}
           </p>
           {res.ai_note && <div className="notice">{AI_NOTE_LABELS[res.ai_note] ?? res.ai_note}</div>}
           {res.reasons.length > 0 && (
             <>
-              <h3>الأسباب</h3>
+              <h3>Reasons</h3>
               <ul className="reasons">
                 {res.reasons.map((r, i) => (
                   <li key={i}>{r}</li>
@@ -108,7 +108,7 @@ export default function EmailPage({ user }: { user: User }) {
               </ul>
             </>
           )}
-          <h3>النصيحة</h3>
+          <h3>Advice</h3>
           <p>{res.advice}</p>
         </div>
       )}

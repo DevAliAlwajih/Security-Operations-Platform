@@ -25,6 +25,7 @@ export default function BatchPage({ user }: { user: User }) {
   const [error, setError] = useState("");
   const [streamError, setStreamError] = useState("");
   const esRef = useRef<EventSource | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => () => esRef.current?.close(), []);
 
@@ -45,7 +46,7 @@ export default function BatchPage({ user }: { user: User }) {
       if (r.done) setDone(true);
       return r.done;
     } catch (e) {
-      setStreamError(e instanceof ApiError ? e.message : "تعذّر جلب النتائج");
+      setStreamError(e instanceof ApiError ? e.message : "Could not fetch results.");
       return false;
     }
   }
@@ -53,7 +54,7 @@ export default function BatchPage({ user }: { user: User }) {
   async function submit() {
     if (!files.length) return;
     if (files.length > 20) {
-      setError("الحد الأقصى 20 ملفًا في الدفعة");
+      setError("Maximum of 20 files per batch.");
       return;
     }
     setBusy(true);
@@ -85,12 +86,12 @@ export default function BatchPage({ user }: { user: User }) {
         es.close();
         void fallbackResults(r.batch_id).then((isDone) => {
           if (!isDone) {
-            setStreamError("انقطع البث المباشر؛ اضغط «حدّث النتائج» لجلب آخر حالة.");
+            setStreamError("Live stream disconnected; click \"Refresh results\" to fetch the latest status.");
           }
         });
       };
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "حدث خطأ غير متوقع");
+      setError(e instanceof ApiError ? e.message : "An unexpected error occurred.");
     } finally {
       setBusy(false);
     }
@@ -102,11 +103,11 @@ export default function BatchPage({ user }: { user: User }) {
 
   return (
     <div className="card">
-      <h2>تحليل دفعة بريد (.eml)</h2>
-      <p className="small">حتى 20 ملفًا. النتائج تصل مباشرة عبر SSE، والدفعة مربوطة بحسابك.</p>
+      <h2>Batch email analysis (.eml)</h2>
+      <p className="small">Up to 20 files. Results stream live via SSE, and the batch is bound to your account.</p>
       <div className="inline">
         <div>
-          <label htmlFor="batch-sens">حساسية الدفعة</label>
+          <label htmlFor="batch-sens">Batch sensitivity</label>
           <select
             id="batch-sens"
             value={sens}
@@ -120,17 +121,31 @@ export default function BatchPage({ user }: { user: User }) {
           </select>
         </div>
         <div>
-          <label htmlFor="batch-files">ملفات .eml</label>
-          <input
-            id="batch-files"
-            type="file"
-            accept=".eml"
-            multiple
-            onChange={(e) => setFiles([...(e.target.files ?? [])])}
-          />
+          <label htmlFor="batch-files">.eml files</label>
+          <div className="file-picker">
+            <input
+              ref={fileInputRef}
+              id="batch-files"
+              type="file"
+              accept=".eml"
+              multiple
+              className="sr-only"
+              onChange={(e) => setFiles([...(e.target.files ?? [])])}
+            />
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Choose files
+            </button>
+            <span className="small">
+              {files.length > 0 ? `${files.length} file(s) selected` : "No file chosen"}
+            </span>
+          </div>
         </div>
       </div>
-      {files.length > 0 && <p className="small">اخترت {files.length} ملفًا</p>}
+      {files.length > 0 && <p className="small">Selected {files.length} file(s)</p>}
       <div className="checkrow">
         <input
           id="batch-ai"
@@ -139,16 +154,16 @@ export default function BatchPage({ user }: { user: User }) {
           onChange={(e) => setUseAI(e.target.checked)}
         />
         <label htmlFor="batch-ai" style={{ margin: 0 }}>
-          اسمح بإرسال المحتوى إلى الذكاء الاصطناعي (عند سماح ABAC)
+          Allow sending content to AI (when permitted by ABAC)
         </label>
       </div>
       <p>
         <button onClick={() => void submit()} disabled={busy || !files.length}>
-          {busy ? "جارٍ الإرسال…" : "أرسل الدفعة"}
+          {busy ? "Submitting…" : "Submit batch"}
         </button>{" "}
         {batchId && (
           <button className="ghost" onClick={() => void fallbackResults(batchId)}>
-            حدّث النتائج
+            Refresh results
           </button>
         )}
       </p>
@@ -162,9 +177,9 @@ export default function BatchPage({ user }: { user: User }) {
       {batchId && (
         <div>
           <p className="small">
-            الدفعة <span className="mono">{batchId}</span>: اكتمل {doneCount} من {total}
-            {counts ? ` (ناجح ${counts.done}، أخطاء ${counts.errored})` : ""}
-            {done ? " — انتهت" : " — قيد المعالجة…"}
+            Batch <span className="mono">{batchId}</span>: completed {doneCount} of {total}
+            {counts ? ` (succeeded ${counts.done}, errors ${counts.errored})` : ""}
+            {done ? " — completed" : " — processing…"}
           </p>
           <div className="progress" aria-hidden>
             <div style={{ width: total ? `${(doneCount / total) * 100}%` : "0%" }} />
@@ -172,11 +187,11 @@ export default function BatchPage({ user }: { user: User }) {
           <table>
             <thead>
               <tr>
-                <th>الملف</th>
-                <th>الحكم</th>
-                <th>الدرجة</th>
-                <th>المرسل / الموضوع</th>
-                <th>الأسباب</th>
+                <th>File</th>
+                <th>Verdict</th>
+                <th>Score</th>
+                <th>Sender / Subject</th>
+                <th>Reasons</th>
               </tr>
             </thead>
             <tbody>
@@ -185,7 +200,7 @@ export default function BatchPage({ user }: { user: User }) {
                   <td className="mono">{e.filename}</td>
                   <td>
                     {e.error ? (
-                      <span className="badge phishing">خطأ: {e.error}</span>
+                      <span className="badge phishing">Error: {e.error}</span>
                     ) : e.verdict ? (
                       <span className={`badge ${e.verdict.label}`}>
                         {VERDICT_LABELS[e.verdict.label] ?? e.verdict.label}
@@ -203,8 +218,8 @@ export default function BatchPage({ user }: { user: User }) {
                         {e.summary.subject}
                         <br />
                         <span className="small">
-                          روابط {e.summary.linkCount}، عدم تطابق {e.summary.linkMismatches}،
-                          مرفقات {e.summary.attachments}
+                          Links {e.summary.linkCount}, mismatches {e.summary.linkMismatches},
+                          attachments {e.summary.attachments}
                         </span>
                       </>
                     ) : (
@@ -225,7 +240,7 @@ export default function BatchPage({ user }: { user: User }) {
           </table>
           {done && (
             <p className="okbox">
-              اكتملت الدفعة: {doneCount} نتيجة من {total}.
+              Batch completed: {doneCount} result(s) of {total}.
             </p>
           )}
         </div>

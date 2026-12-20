@@ -121,3 +121,15 @@ th, td { text-align: start; padding: 0.45rem 0.5rem; border-bottom: 1px solid va
 .progress { height: 10px; background: var(--soft); border-radius: 999px; overflow: hidden; }
 .progress > div { height: 100%; background: var(--accent); transition: width 0.3s; }
 ul.reasons { margin: 0.4rem 0; padding-inline-start: 1.2rem; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.file-picker { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }

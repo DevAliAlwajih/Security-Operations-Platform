@@ -75,19 +75,20 @@ test("logs: ask shows plan, editing threshold re-executes without AI, rows expan
   });
   render(<LogsPage user={analyst} />);
   await screen.findByTestId("quota");
-  fireEvent.change(screen.getByLabelText("السؤال"), { target: { value: "failed logins?" } });
-  fireEvent.click(screen.getByRole("button", { name: "اسأل" }));
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: "failed logins?" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
   await screen.findByTestId("step-2");
-  expect(screen.getByText(/محلي \(offline\)/)).toBeInTheDocument();
+  expect(screen.getByText(/Local \(offline\)/)).toBeInTheDocument();
   expect(screen.getByText("1.2.3.4")).toBeInTheDocument();
+  expect(screen.queryByText(/السؤال|محلي \(offline\)|خطة التنفيذ/)).toBeNull();
 
-  fireEvent.change(screen.getByLabelText("الحد الأدنى min"), { target: { value: "3" } });
-  fireEvent.click(screen.getByRole("button", { name: /أعد التنفيذ بدون ذكاء/ }));
+  fireEvent.change(screen.getByLabelText("Minimum (min)"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: /Re-run without AI/ }));
   await waitFor(() =>
     expect(calls.some((c) => c.url.endsWith("/execute"))).toBe(true),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "اعرض السطور الخام" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show raw lines" }));
   await screen.findByText(/10: \{"event":"login_failed"\}/);
 });
 
@@ -105,15 +106,16 @@ test("email: inconclusive is never presented as safe and ai_note is explained", 
     },
   });
   render(<EmailPage user={{ ...analyst, ai_consent: false }} />);
-  fireEvent.change(screen.getByLabelText("نص البريد"), {
+  fireEvent.change(screen.getByLabelText("Email text"), {
     target: { value: "verify at http://example.com" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "حلّل" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
   const box = await screen.findByTestId("email-result");
-  expect(box).toHaveTextContent("غير حاسم");
-  expect(box).toHaveTextContent("لا يُعدّ آمنًا");
-  expect(box).not.toHaveTextContent("لا علامات تصيّد");
-  expect(box).toHaveTextContent(/ABAC لم تسمح/);
+  expect(box).toHaveTextContent("Inconclusive");
+  expect(box).toHaveTextContent("do not treat as safe");
+  expect(box).not.toHaveTextContent("No signs of phishing");
+  expect(box).toHaveTextContent(/ABAC policy did not permit it/);
+  expect(screen.queryByText(/غير حاسم|تحليل بريد واحد|الأسباب/)).toBeNull();
 });
 
 test("email: phishing verdict with AI used", async () => {
@@ -129,10 +131,10 @@ test("email: phishing verdict with AI used", async () => {
     },
   });
   render(<EmailPage user={analyst} />);
-  fireEvent.change(screen.getByLabelText("نص البريد"), { target: { value: "x" } });
-  fireEvent.click(screen.getByRole("button", { name: "حلّل" }));
-  await screen.findByText(/تصيّد/);
-  expect(screen.getByText("استُخدم الذكاء الاصطناعي")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Email text"), { target: { value: "x" } });
+  fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+  await screen.findByText(/Phishing/);
+  expect(screen.getByText("AI used")).toBeInTheDocument();
   expect(screen.getByText("رابط مضلل")).toBeInTheDocument();
 });
 
@@ -172,11 +174,11 @@ test("batch: submit streams SSE results and shows summary", async () => {
     },
   });
   render(<BatchPage user={analyst} />);
-  const input = screen.getByLabelText("ملفات .eml") as HTMLInputElement;
+  const input = screen.getByLabelText(".eml files") as HTMLInputElement;
   const f1 = new File(["a"], "a.eml", { type: "message/rfc822" });
   const f2 = new File(["b"], "b.eml", { type: "message/rfc822" });
   fireEvent.change(input, { target: { files: [f1, f2] } });
-  fireEvent.click(screen.getByRole("button", { name: "أرسل الدفعة" }));
+  fireEvent.click(screen.getByRole("button", { name: "Submit batch" }));
   await waitFor(() => expect(FakeEventSource.last).not.toBeNull());
   expect(FakeEventSource.last!.url).toBe("/api/email/batches/b1/events");
   const submit = calls.find((c) => c.url.startsWith("/api/email/batches?"));
@@ -212,7 +214,8 @@ test("batch: submit streams SSE results and shows summary", async () => {
       at: "2026-12-19T00:00:02Z",
     });
   });
-  await screen.findByText(/اكتملت الدفعة: 2 نتيجة من 2/);
+  await screen.findByText(/Batch completed: 2 result\(s\) of 2/);
   expect(screen.getAllByTestId("batch-row")).toHaveLength(2);
-  expect(screen.getByText(/غير حاسم/)).toBeInTheDocument();
+  expect(screen.getByText(/Inconclusive/)).toBeInTheDocument();
+  expect(screen.queryByText(/اكتملت الدفعة|أرسل الدفعة|تحليل دفعة بريد/)).toBeNull();
 });
