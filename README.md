@@ -37,7 +37,7 @@ There are no default credentials: the server starts with zero users. Passwords a
 
 ## Status
 
-Phases 0 (design), 1 (ABAC engine), 2 (users, login, sessions, protected routing), 3 (LogSentinel behind ABAC), 4 (phishing-detector behind ABAC) 5 (phishing_v2 batches behind ABAC) and 6 (unified Arabic RTL frontend) are done; Phase 7 (security test suite) is next. See the roadmap in `docs/architecture.md`.
+Phases 0–7 are done: design, ABAC engine, users/login/sessions/protected routing, LogSentinel behind ABAC, phishing-detector behind ABAC, phishing_v2 batches behind ABAC, the unified Arabic RTL frontend, and the cross-module security test suite (`backend/internal/securitytest`). See the roadmap in `docs/architecture.md`.
 
 ## Documents
 
@@ -69,3 +69,7 @@ Phases 0 (design), 1 (ABAC engine), 2 (users, login, sessions, protected routing
 ## Frontend at a glance
 
 `frontend/` (React 18 + TypeScript, no CSS framework, CSP self-only): Arabic RTL shell with login/session restore, log investigation (upload, ask, inspectable/editable plan re-run without AI, exact raw lines, quota), single-email analysis (inconclusive is never shown as safe; `ai_note` explained), batch `.eml` analysis with live SSE results, and an audit page for auditor/admin. The session cookie is HttpOnly; the CSRF token is kept in memory only and sent as `X-CSRF-Token` on mutations. The Go server serves `frontend/dist` itself (`-static` flag, default `../frontend/dist` when run from `backend/`); unknown non-API paths fall back to `index.html`, and `/api/` is never served from disk.
+
+## Known limits
+
+Email AI use is rate-limited per user, not charged to the shared logs quota; the email module keeps its own provider clients beside the logs providers (same env keys); datasets and batches live in memory in a single instance; sensitivity labels are chosen by the uploader up to their clearance; no SSO/passkeys, policy-editing UI, or database yet.
