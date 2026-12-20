@@ -91,8 +91,8 @@ Status: implemented in `backend/internal/abac`; the scenarios below run as `Test
 | `ai_egress` | Meaning | Required to permit |
 |---|---|---|
 | `none` | nothing may be sent | never permitted (`deny-ai-egress-none`) |
-| `masked` | only placeholder-masked text (LogSentinel's question masking) | analyst or admin |
-| `allowed` | content may be sent | analyst or admin **and** `subject.ai_consent == true` **and** resource type `email` or `email_batch` |
+| `masked` | only placeholder-masked text (LogSentinel's question masking) | analyst or admin, resource type `log_dataset` only, clearance at or above the dataset sensitivity |
+| `allowed` | content may be sent | analyst or admin **and** `subject.ai_consent == true` **and** resource type `email` or `email_batch` **and** clearance at or above the resource sensitivity |
 
 Invariant: a `log_dataset` can never be `allowed`; log data may only ever be masked (`deny-raw-logs-to-ai`). This keeps LogSentinel's zero-raw-data guarantee while phishing modules, which by design send email text to the provider, remain possible with explicit consent.
 
@@ -113,8 +113,8 @@ Invariant: a `log_dataset` can never be `allowed`; log data may only ever be mas
 | `permit-batch-submit` | permit | analyst/admin with sufficient clearance |
 | `permit-batch-owner` | permit | the batch owner may stream and view results, with sufficient clearance |
 | `permit-batch-admin-view` | permit | admin may view batch results (not stream), with sufficient clearance |
-| `permit-ai-send-masked` | permit | analyst/admin when `ai_egress == masked` |
-| `permit-ai-send-allowed-consent` | permit | analyst/admin with consent, email resources only |
+| `permit-ai-send-masked` | permit | analyst/admin, `log_dataset` only, `ai_egress == masked`, sufficient clearance |
+| `permit-ai-send-allowed-consent` | permit | analyst/admin with consent, email resources only, sufficient clearance |
 | `permit-admin-manage` | permit | admin from `corp`/`vpn` on `user`/`policy` |
 | `permit-audit-read` | permit | auditor/admin on `audit_log` |
 
@@ -150,6 +150,10 @@ Every row is an automated test (`TestScenarios`). Unless stated, the session is 
 | S22 | analyst `admin.manage_users` | deny |
 | S23 | auditor `audit.read` / analyst `audit.read` | permit / deny |
 | S24 | unknown action | deny |
+| S27 | analyst `ai.send` on email with `ai_egress = masked` | deny (masked is log-only) |
+| S28 | analyst clearance below dataset sensitivity, `ai.send` masked | deny |
+| S29 | analyst with consent, clearance below email sensitivity, `ai.send` allowed | deny |
+| S30 | analyst clearance exactly at dataset sensitivity, `ai.send` masked | permit |
 
 ## 8. Interface / الواجهة
 
