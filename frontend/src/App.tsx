@@ -21,7 +21,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
       const r = await api.login(username.trim(), password);
       onLogin(r.user);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "حدث خطأ غير متوقع");
+      setError(err instanceof ApiError ? err.message : "An unexpected error occurred.");
     } finally {
       setBusy(false);
     }
@@ -30,12 +30,12 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
   return (
     <div className="login-wrap">
       <div className="card login-card">
-        <h1>منصة العمليات الأمنية</h1>
+        <h1>Security Operations Platform</h1>
         <p className="small">
-          Security Operations Platform — تحليل التصيّد وتحقيق السجلات خلف ABAC.
+          Phishing analysis and log investigation behind ABAC.
         </p>
         <form onSubmit={submit}>
-          <label htmlFor="username">اسم المستخدم</label>
+          <label htmlFor="username">Username</label>
           <input
             id="username"
             autoComplete="username"
@@ -43,7 +43,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
             onChange={(e) => setUsername(e.target.value)}
             required
           />
-          <label htmlFor="password">كلمة المرور</label>
+          <label htmlFor="password">Password</label>
           <input
             id="password"
             type="password"
@@ -59,7 +59,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
           )}
           <p>
             <button type="submit" disabled={busy} style={{ width: "100%" }}>
-              {busy ? "جارٍ الدخول…" : "تسجيل الدخول"}
+              {busy ? "Signing in…" : "Sign in"}
             </button>
           </p>
         </form>
@@ -85,7 +85,7 @@ function ChangePassword({ onDone }: { onDone: () => void }) {
       setCurrent("");
       setNext("");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "حدث خطأ غير متوقع");
+      setError(err instanceof ApiError ? err.message : "An unexpected error occurred.");
     } finally {
       setBusy(false);
     }
@@ -93,12 +93,12 @@ function ChangePassword({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="card">
-      <h2>تغيير كلمة المرور</h2>
+      <h2>Change password</h2>
       <p className="small">
-        12 حرفًا على الأقل، ولا تحتوي اسم المستخدم. تغييرها يُخرج كل الجلسات الأخرى.
+        At least 12 characters, and must not contain your username. Changing it signs out all other sessions.
       </p>
       <form onSubmit={submit}>
-        <label htmlFor="cur-pw">كلمة المرور الحالية</label>
+        <label htmlFor="cur-pw">Current password</label>
         <input
           id="cur-pw"
           type="password"
@@ -107,7 +107,7 @@ function ChangePassword({ onDone }: { onDone: () => void }) {
           onChange={(e) => setCurrent(e.target.value)}
           required
         />
-        <label htmlFor="new-pw">كلمة المرور الجديدة</label>
+        <label htmlFor="new-pw">New password</label>
         <input
           id="new-pw"
           type="password"
@@ -121,13 +121,13 @@ function ChangePassword({ onDone }: { onDone: () => void }) {
             {error}
           </div>
         )}
-        {done && <div className="okbox">تم تغيير كلمة المرور.</div>}
+        {done && <div className="okbox">Password changed.</div>}
         <p>
           <button type="submit" disabled={busy}>
-            {busy ? "جارٍ التغيير…" : "غيّر كلمة المرور"}
+            {busy ? "Changing…" : "Change password"}
           </button>{" "}
           <button type="button" className="ghost" onClick={onDone}>
-            إغلاق
+            Close
           </button>
         </p>
       </form>
@@ -169,7 +169,7 @@ export default function App() {
   if (checking) {
     return (
       <div className="login-wrap">
-        <p>جارٍ التحقق من الجلسة…</p>
+        <p>Checking session…</p>
       </div>
     );
   }
@@ -186,10 +186,10 @@ export default function App() {
 
   const canAudit = user.role === "auditor" || user.role === "admin";
   const nav: { id: Page; label: string }[] = [
-    { id: "logs", label: "تحقيق السجلات" },
-    { id: "email", label: "تحليل بريد" },
-    { id: "batch", label: "دفعة بريد .eml" },
-    ...(canAudit ? [{ id: "audit" as Page, label: "سجل التدقيق" }] : []),
+    { id: "logs", label: "Log investigation" },
+    { id: "email", label: "Email analysis" },
+    { id: "batch", label: "Batch .eml" },
+    ...(canAudit ? [{ id: "audit" as Page, label: "Audit log" }] : []),
   ];
 
   async function logout() {
@@ -201,10 +201,10 @@ export default function App() {
     <div className="shell">
       <aside className="sidebar">
         <div>
-          <h1>منصة العمليات الأمنية</h1>
-          <div className="sub">Security Operations Platform · ABAC</div>
+          <h1>Security Operations Platform</h1>
+          <div className="sub">ABAC-protected workspace</div>
         </div>
-        <nav className="nav" aria-label="التنقل">
+        <nav className="nav" aria-label="Navigation">
           {nav.map((n) => (
             <button
               key={n.id}
@@ -222,14 +222,14 @@ export default function App() {
           <div className="small" style={{ color: "#94a3b8" }}>
             {user.role} · {user.department} · clearance: {user.clearance}
             <br />
-            ai_consent: {user.ai_consent ? "نعم" : "لا"}
+            ai_consent: {user.ai_consent ? "yes" : "no"}
           </div>
           <div className="row">
             <button className="ghost" onClick={() => setShowPw((v) => !v)}>
-              كلمة المرور
+              Password
             </button>
             <button className="danger" onClick={() => void logout()}>
-              تسجيل الخروج
+              Sign out
             </button>
           </div>
         </div>

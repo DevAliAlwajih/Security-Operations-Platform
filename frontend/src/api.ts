@@ -204,36 +204,36 @@ export class ApiError extends Error {
 }
 
 const MESSAGES: Record<string, string> = {
-  too_many_attempts: "محاولات كثيرة، انتظر ثم حاول مجددًا",
-  weak_password: "كلمة المرور الجديدة ضعيفة: 12 حرفًا على الأقل وبدون اسم المستخدم",
-  invalid_credentials: "اسم المستخدم أو كلمة المرور غير صحيحة",
-  unauthorized: "انتهت الجلسة، سجّل الدخول من جديد",
-  forbidden: "ليست لديك صلاحية لهذا الإجراء (ABAC)",
-  csrf: "فشل فحص CSRF، حدّث الصفحة وحاول مجددًا",
-  cross_site: "طلب من مصدر غير موثوق",
-  too_many_requests: "محاولات كثيرة، انتظر قليلًا ثم حاول",
-  too_many_uploads: "رفع آخر قيد المعالجة، انتظر ثم حاول",
-  busy: "الخادم مشغول حاليًا، حاول بعد قليل",
-  busy_do_not_treat_as_safe: "الخادم مشغول؛ لم يتم التحليل، فلا تعتبر البريد آمنًا",
-  analysis_failed_do_not_treat_as_safe: "فشل التحليل؛ لا تعتبر البريد آمنًا",
-  empty_email: "نص البريد فارغ",
-  email_too_large: "نص البريد أكبر من الحد المسموح (20KB)",
-  unsupported_language: "لغة غير مدعومة",
-  empty_file: "الملف فارغ",
-  file_too_large: "الملف أكبر من الحد المسموح",
-  upload_too_large: "حجم الرفع أكبر من الحد المسموح",
-  bad_name: "اسم ملف غير صالح",
-  could_not_parse_file: "تعذّر تحليل الملف",
-  could_not_read_upload: "تعذّر قراءة الرفع",
-  bad_upload: "صيغة رفع غير صالحة",
-  no_files: "لم تُختر أي ملفات",
-  too_many_files: "الحد الأقصى 20 ملفًا في الدفعة",
-  not_found: "غير موجود أو لم يعد متاحًا",
-  body_too_large: "حجم الطلب أكبر من الحد المسموح",
-  bad_json: "طلب غير صالح",
-  bad_limit: "قيمة limit غير صالحة",
-  timed_out_executing_plan: "انتهت مهلة التنفيذ",
-  internal: "خطأ داخلي في الخادم",
+  too_many_attempts: "Too many attempts. Please wait and try again.",
+  weak_password: "New password is too weak: at least 12 characters and must not contain the username.",
+  invalid_credentials: "Invalid username or password.",
+  unauthorized: "Session expired. Please sign in again.",
+  forbidden: "You do not have permission for this action (ABAC).",
+  csrf: "CSRF check failed. Refresh the page and try again.",
+  cross_site: "Request from an untrusted origin.",
+  too_many_requests: "Too many requests. Please wait a moment and try again.",
+  too_many_uploads: "Another upload is currently being processed. Please wait and try again.",
+  busy: "The server is currently busy. Please try again shortly.",
+  busy_do_not_treat_as_safe: "The server is busy; analysis did not run. Do not treat this email as safe.",
+  analysis_failed_do_not_treat_as_safe: "Analysis failed. Do not treat this email as safe.",
+  empty_email: "Email body is empty.",
+  email_too_large: "Email body exceeds the allowed limit (20KB).",
+  unsupported_language: "Unsupported language.",
+  empty_file: "File is empty.",
+  file_too_large: "File exceeds the allowed size limit.",
+  upload_too_large: "Upload exceeds the allowed size limit.",
+  bad_name: "Invalid file name.",
+  could_not_parse_file: "Could not parse the file.",
+  could_not_read_upload: "Could not read the upload.",
+  bad_upload: "Invalid upload format.",
+  no_files: "No files were selected.",
+  too_many_files: "Maximum of 20 files per batch.",
+  not_found: "Not found or no longer available.",
+  body_too_large: "Request body exceeds the allowed limit.",
+  bad_json: "Invalid request.",
+  bad_limit: "Invalid limit value.",
+  timed_out_executing_plan: "Execution timed out.",
+  internal: "Internal server error.",
 };
 
 export function messageFor(status: number, code: string): string {
@@ -242,7 +242,7 @@ export function messageFor(status: number, code: string): string {
   if (status === 403) return MESSAGES.forbidden;
   if (status === 429) return MESSAGES.too_many_requests;
   // Free-form backend messages (plan validation etc.) are shown as-is.
-  return code || `خطأ ${status}`;
+  return code || `Error ${status}`;
 }
 
 let csrfToken = "";
@@ -271,7 +271,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     resp = await fetch(path, { ...init, method, headers, credentials: "same-origin" });
   } catch {
-    throw new ApiError(0, "تعذّر الاتصال بالخادم");
+    throw new ApiError(0, "Could not connect to the server.");
   }
   const text = await resp.text();
   let data: unknown = null;

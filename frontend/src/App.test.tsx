@@ -23,14 +23,16 @@ test("shows login when there is no session, then logs in", async () => {
     ...emptyLogs,
   });
   render(<App />);
-  await screen.findByLabelText("اسم المستخدم");
-  fireEvent.change(screen.getByLabelText("اسم المستخدم"), { target: { value: "alice" } });
-  fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "secret-password" } });
-  fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول" }));
-  await screen.findByText("تحقيق السجلات (LogSentinel)");
+  await screen.findByLabelText("Username");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "alice" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret-password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByText("Log investigation (LogSentinel)");
   expect(screen.getByText("alice")).toBeInTheDocument();
   // Analyst must not see the audit nav item.
-  expect(screen.queryByRole("button", { name: "سجل التدقيق" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Audit log" })).toBeNull();
+  // Key Arabic UI strings must not appear.
+  expect(screen.queryByText(/تحقيق السجلات|تسجيل الدخول|اسم المستخدم/)).toBeNull();
   const login = calls.find((c) => c.url === "/api/auth/login");
   expect(JSON.parse(String(login?.init.body))).toEqual({
     username: "alice",
@@ -46,8 +48,8 @@ test("restores session via /me and sends CSRF header on mutations", async () => 
   });
   render(<App />);
   await screen.findByText("alice");
-  fireEvent.click(screen.getByRole("button", { name: "تسجيل الخروج" }));
-  await screen.findByLabelText("اسم المستخدم");
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  await screen.findByLabelText("Username");
   const logout = calls.find((c) => c.url === "/api/auth/logout");
   const headers = new Headers(logout?.init.headers);
   expect(headers.get("X-CSRF-Token")).toBe("csrf-123");
@@ -64,21 +66,22 @@ test("auditor sees audit nav and 403 is handled gracefully", async () => {
   });
   render(<App />);
   await screen.findByText("audrey");
-  fireEvent.click(screen.getByRole("button", { name: "سجل التدقيق" }));
-  await screen.findByText(/ليست لديك صلاحية قراءة سجل التدقيق/);
+  fireEvent.click(screen.getByRole("button", { name: "Audit log" }));
+  await screen.findByText(/You do not have permission to read the audit log/);
 });
 
-test("login failure shows Arabic error", async () => {
+test("login failure shows English error", async () => {
   mockFetch({
     "GET /api/auth/me": { status: 401, body: { error: "unauthorized" } },
     "POST /api/auth/login": { status: 401, body: { error: "invalid_credentials" } },
   });
   render(<App />);
-  await screen.findByLabelText("اسم المستخدم");
-  fireEvent.change(screen.getByLabelText("اسم المستخدم"), { target: { value: "alice" } });
-  fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "wrong" } });
-  fireEvent.click(screen.getByRole("button", { name: "تسجيل الدخول" }));
+  await screen.findByLabelText("Username");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "alice" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await waitFor(() =>
-    expect(screen.getByRole("alert")).toHaveTextContent("اسم المستخدم أو كلمة المرور غير صحيحة"),
+    expect(screen.getByRole("alert")).toHaveTextContent("Invalid username or password."),
   );
+  expect(screen.queryByText(/غير صحيحة/)).toBeNull();
 });
