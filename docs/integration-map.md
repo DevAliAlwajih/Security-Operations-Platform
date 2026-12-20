@@ -76,3 +76,8 @@ How the three existing projects map into the platform. Facts below were read fro
 - Log page keeps the LogSentinel contract: inspectable/editable plan steps, re-run via `/execute` without AI, expandable exact raw line numbers, quota and source (`ai:*`/`cache`/`offline`) indicators, generation counter against stale responses.
 - Email verdicts render `inconclusive` as explicitly not safe, with `ai_used`/`ai_note` explained. Single-email sensitivity stays fixed `internal` server-side, so the UI offers no selector for it.
 - The Go binary serves the built frontend: `web.Router.Static` registers `GET /{path...}` on the reviewed public allow-list (login page must load pre-session), never serves `/api/` or files outside the dist directory, no directory listing, SPA fallback to `index.html`. Server flag `-static` defaults to `../frontend/dist` (run from `backend/`); a missing directory logs a warning and serves API only.
+
+## 9. Phase 7 notes (security test suite)
+
+- `backend/internal/securitytest` assembles auth + logs + email + emailbatch with the real policies and recording fake providers, and tests what per-module suites cannot: route sweep against anonymous/forged sessions, cross-module IDOR with real ids, CSRF/origin on module routes, injection through log/email content, consent-gated egress, limits, and concurrency against the shared quota and batch ownership.
+- `permit-ai-send-masked` is now scoped to `log_dataset` and both `ai.send` permits require `subject.clearance >= resource.sensitivity`; scenarios S27–S30 cover the denials. `TestZeroLeakProperty` leak-checks provider traffic on translation errors too.
