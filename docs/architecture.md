@@ -62,10 +62,16 @@ Single sign-on, passkeys, a policy editing UI, multi-instance deployment, and a 
 | 4 | port phishing-detector (backend; UI in phase 6) | done |
 | 5 | port phishing_v2 behind ABAC (backend; UI in phase 6) | done |
 | 6 | unified frontend (Arabic RTL, served by the Go binary from frontend/dist) | done |
-| 7 | security test suite (authorization matrix, ownership isolation, concurrency) | |
+| 7 | security test suite (authorization matrix, ownership isolation, concurrency) | done |
 
 ## 6. Questions for the supervisor
 
 1. Is a unified application with login expected, or ABAC applied to each project separately? (This plan assumes the former.)
 2. Should the platform keep the stdlib-only rule, or are vetted libraries acceptable?
 3. Which attributes and departments exist in the real setting (roles, clearance levels)?
+
+## 7. Phase 7 notes (security test suite)
+
+`backend/internal/securitytest` wires the whole platform (auth, logs, email, emailbatch, real default policies, recording fake providers) and attacks it across module boundaries: every registered non-public route rejects anonymous and forged sessions; knowing a dataset or batch id is never enough (other department, low clearance, auditor, viewer all denied, admin streams nothing); CSRF/origin checks hold on module routes; prompt/script/SQL injection in log lines and emails neither reaches the log provider raw nor lets an injected model call phishing safe; no consent means no email egress; size/count limits and malformed input are bounded; concurrent asks never exceed the shared AI quota and concurrent batches stay owner-isolated (under `-race`). Phase 7 also closed two known gaps: `TestZeroLeakProperty` now leak-checks provider traffic even when translation errors, and both `ai.send` permits require clearance at or above the resource sensitivity (`permit-ai-send-masked` is additionally scoped to `log_dataset` only; scenarios S27–S30).
+
+Known limits, honestly: email AI use is rate-limited per user, not charged to the shared quota (the logs quota is the strict one); the email module still carries its own provider clients (`internal/email/llm`) beside the logs providers, same env keys; content stores are in-memory and single-instance; sensitivity labels are chosen by the uploader up to their clearance, so ABAC is only as trustworthy as that label; no SSO/passkeys, policy-editing UI, or database yet.
