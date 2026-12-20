@@ -117,9 +117,9 @@ func TestZeroLeakProperty(t *testing.T) {
 			b.WriteString("have 5 failed logins then admin within 10 minutes")
 			before := len(f.allBodies())
 			tr.cache = nil // keep every iteration hitting the provider
-			if _, err := tr.Translate(context.Background(), "u", b.String()); err != nil {
-				continue // offline translator may not understand; the provider traffic is what matters
-			}
+			// A translation error does not excuse the traffic already sent:
+			// the leak check below must run on every iteration, error or not.
+			_, _ = tr.Translate(context.Background(), "u", b.String())
 			sent := f.allBodies()[before:]
 			for _, l := range lits {
 				if strings.Contains(sent, l) {
